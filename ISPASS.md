@@ -32,7 +32,7 @@ Details of the actor runtime and the applications:
 ```bash
 # 1. build a 4-core machine (SimX only; a full `make` also needs Verilator)
 mkdir build_b4c && cd build_b4c
-../configure --xlen=32 --tooldir=$HOME/tools_v3 --profile=base_4c
+../configure --xlen=64 --tooldir=$HOME/tools_v3 --profile=base_4c
 make -s -j8 third_party software
 make -s -j8 -C sim/simx
 make -s -C sw/runtime/simx DESTDIR=$PWD/sw/runtime
@@ -51,6 +51,60 @@ python3 ../../../../tests/regression/fgc_common/fgc_map.py stats.json kernel.elf
 
 `-c0` runs the same problem without actors (a plain atomic or gather kernel),
 so every actor run has a reference on the same machine.
+
+## Reproducing a result
+
+A run of the study is fixed by five settings. With all five as below, a run
+gives exactly the study's cycles (`KERNEL: cycles=`); SimX is deterministic,
+and the counter variables do not change the cycles.
+
+1. **rv64:** configure with `--xlen=64`.
+2. **The machine's profile:**
+
+   | Machine (cores x warps x threads) | Profile | Group |
+   |---|---|---|
+   | 1 x 4 x 4 | `base_1c` | main |
+   | 1 x 4 x 16 | `base_1c16t` | main |
+   | 4 x 4 x 16 | `base_4c` | main |
+   | 4 x 4 x 4 | `base_4c4t` | sensitivity |
+   | 1 x 16 x 4 | `base_1c16w4t` | sensitivity |
+   | 1 x 16 x 16 | `base_1c16w16t` | sensitivity |
+   | 4 x 16 x 4 | `base_4c16w4t` | sensitivity |
+
+3. **The kernel load address:** the default (4 GB) on the main machines;
+   `STARTUP_ADDR=0x200000000` (8 GB) on the sensitivity machines, and for
+   random permutation with SPSC and thread senders at `-l4096` on
+   4 x 4 x 16. Pass it to `make` when building the kernel.
+4. **The design:** `FGC_TOPO`, `FGC_SENDER` and `FGC_TERM` when building the
+   kernel. The study names a design `o<T>s<S>e<E>`, e.g. `o1s0e1` is
+   `FGC_TOPO=1 FGC_SENDER=0 FGC_TERM=1`.
+5. **The options:** `-c1` and the input size below. Ring slots (`-q 32`),
+   receive batch (`-r 8`) and termination period (`-t 16`) stay at their
+   defaults.
+
+   | Application | Small | Mid | Large | With |
+   |---|---|---|---|---|
+   | histogram, index gather | `-m16` | `-m256` | `-m4096` | `-l16` |
+   | PageRank pull, PageRank push | `-l4` | `-l16` | `-l64` | `-z8 -i3` |
+   | random permutation | `-l16` | `-l256` | `-l4096` | |
+   | topological sort | `-l4` | `-l16` | `-l256` | `-z4` |
+   | transpose matrix, permute matrix, BFS | `-l4` | `-l16` | `-l64` | `-z8` |
+
+Example: histogram, design `o1s0e1`, small input, on 1 x 4 x 4.
+
+```bash
+mkdir build_b1c64 && cd build_b1c64
+../configure --xlen=64 --tooldir=$HOME/tools_v3 --profile=base_1c
+make -s -j8 third_party software
+make -s -j8 -C sim/simx
+make -s -C sw/runtime/simx DESTDIR=$PWD/sw/runtime
+mkdir -p tests/regression/s1_fgc_hs_o1s0e1 && cd tests/regression/s1_fgc_hs_o1s0e1
+cp ../../../../tests/regression/fgc_hs/Makefile .
+make -s fgc_hs kernel.vxbin FGC_TOPO=1 FGC_SENDER=0 FGC_TERM=1
+# on a sensitivity machine, add STARTUP_ADDR=0x200000000 to the line above
+LD_LIBRARY_PATH=../../../sw/runtime VORTEX_DRIVER=simx ./fgc_hs -c1 -m16 -l16
+# KERNEL: cycles=110469, as in the study
+```
 
 ## Applications
 
