@@ -289,7 +289,7 @@ void LsuUnit::compute_addrs(uint32_t b, instr_trace_t* trace) {
 			// on the device.
 			if ((e.addr % e.size) != 0) {
 				std::cout << "Error: misaligned memory access: addr=0x" << std::hex
-				          << e.addr << std::dec << ", size=" << e.size << std::endl;
+				          << e.addr << std::dec << ", size=" << e.size << ", PC=0x" << std::hex << trace->PC << std::dec << ", wid=" << trace->wid << std::endl;
 				std::abort();
 			}
 			if (is_write || is_amo) {
@@ -671,6 +671,16 @@ void LsuUnit::process_request_step(uint32_t b) {
 	if (state.remain_addrs == 0) {
 		this->compute_addrs(b, trace);
 		state.head_staged = !is_write || is_amo;
+		if (fgc::out_path()) {
+			uint32_t ev = fgc::event_of(trace->PC);
+			if (ev >= fgc::EV_PUBLISH) {
+				for (auto& a : state.addr_list) {
+					if (a.size != 0) {
+						fgc_msgs_.count(ev, a.addr);
+					}
+				}
+			}
+		}
 	}
 
 	// A store committed when the queue accepted it. AMO always returns to rd,

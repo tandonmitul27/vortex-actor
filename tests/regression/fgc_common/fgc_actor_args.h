@@ -46,6 +46,13 @@
 #define FGC_STAGE 256
 #endif
 
+// Messages handlers may leave waiting in a mailbox's out-slot (a power of
+// two); the main body sends one at a time. With room for a receive batch, a
+// handler that replies serves a whole batch per pass, as one that does not.
+#ifndef FGC_OUT
+#define FGC_OUT 8
+#endif
+
 // One mailbox: num_queues rings of 1 << lgcap slots.
 typedef struct {
   uint64_t slots;      // slot[num_queues << lgcap], zeroed by the host
@@ -88,15 +95,26 @@ typedef struct {
 #ifdef __cplusplus
 namespace fgc {
 // One ring slot: the sequence word (2 * lap free, 2 * lap + 1 published), the
-// sender, the receiver (read when a queue serves a group) and the message.
-// 8-byte aligned so the sequence word and the sender are one 64-bit load.
-template <typename T>
-struct alignas(8) Slot {
+// sender, the receiver (only where a queue serves a group, which alone reads
+// it) and the message. 8-byte aligned so the sequence word and the sender are
+// one 64-bit load.
+template <typename T, bool kTo>
+struct alignas(8) SlotOf {
   uint32_t seq;
   uint32_t from;
   uint32_t to;
   T        msg;
 };
+
+template <typename T>
+struct alignas(8) SlotOf<T, false> {
+  uint32_t seq;
+  uint32_t from;
+  T        msg;
+};
+
+template <typename T>
+using Slot = SlotOf<T, FGC_TOPO == FGC_TOPO_MPSC_WARP || FGC_TOPO == FGC_TOPO_MPSC_CTA>;
 
 // One staged message of a group receive: taken off the ring by any member of
 // the group, then handed to its owner through a list in local memory.

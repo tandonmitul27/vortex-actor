@@ -1,0 +1,10 @@
+build_b1c64|fgc_hs|o3s0e1_st4|m4096|-m4096 -l16
+build_b1c16t64|fgc_hs|o3s0e1_st16|m4096|-m4096 -l16
+build_b1c16t64|fgc_hs|o1s0e1|m4096_r1|-m4096 -l16 -r1
+build_b1c16t64|fgc_hs|o2s0e1|m4096_r1|-m4096 -l16 -r1
+build_b1c16t64|fgc_hs|o3s0e1|m4096_r1|-m4096 -l16 -r1
+build_b1c64|fgc_ig|o3s0e1_st4|m4096|-m4096 -l16
+build_b1c16t64|fgc_ig|o3s0e1_st16|m4096|-m4096 -l16
+build_b1c16t64|fgc_ig|o1s0e1|m4096_r1|-m4096 -l16 -r1
+build_b1c16t64|fgc_ig|o2s0e1|m4096_r1|-m4096 -l16 -r1
+build_b1c16t64|fgc_ig|o3s0e1|m4096_r1|-m4096 -l16 -r1

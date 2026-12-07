@@ -25,6 +25,10 @@ VX_CFLAGS += -gline-tables-only -gdwarf-4
 # splits linking calls only)
 VX_CFLAGS += -fno-optimize-sibling-calls
 
+# no tail duplication: a copied vx_join lets code after one copy (a spill
+# reload) be skipped, since a reconverged warp goes on from the last arm's join
+VX_CFLAGS += -mllvm -disable-early-taildup -mllvm -disable-tail-duplicate -mllvm -tail-dup-placement=false
+
 # the buffer configuration is compiled into the kernel and the host
 # (fgc_actor_args.h): topology, sender granularity, termination
 FGC_TOPO   ?= 1

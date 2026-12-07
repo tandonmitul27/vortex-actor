@@ -95,8 +95,12 @@ public:
 		uint32_t num_banks = config_.dram.num_channels;
 		uint32_t lg2_block_size = log2ceil(config_.dram.block_size);
 		for (uint32_t i = 0; i < num_banks; ++i) {
-			if (mem_xbar_->ReqOut.at(i).empty() || !dram_sim_.can_accept(i))
+			if (mem_xbar_->ReqOut.at(i).empty())
 				continue;
+			if (!dram_sim_.can_accept(i)) {
+				perf_stats_.fgc.stall(fgc::STALL_DRAM);
+				continue;
+			}
 
 			auto& mem_req = mem_xbar_->ReqOut.at(i).peek();
 			if (fgc::out_path()) {

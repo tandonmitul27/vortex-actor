@@ -20,6 +20,7 @@
 #include "func_unit.h"
 #include "instr.h"
 #include "VX_config.h"
+#include "fgc_stats.h"
 
 // The TCU metadata SRAM is present when any metadata-consuming mode (MX or
 // sparse) is enabled. Internal derived macro — not a VX_CFG_* knob; same
@@ -97,6 +98,9 @@ public:
 
 	// Returns true when all LSU blocks have no in-flight requests.
 	bool drained() const;
+
+	// messages through the queues (see fgc_stats.h)
+	const fgc::MsgStats& fgc_msgs() const { return fgc_msgs_; }
 
 protected:
 	void on_reset() override;
@@ -191,6 +195,7 @@ private:
 	};
 
 	std::array<lsu_state_t, VX_CFG_NUM_LSU_BLOCKS> states_;
+	fgc::MsgStats fgc_msgs_;
 
 	// The result path's two input buffers, two entries each, ahead of the
 	// result arbiter, whose own two-entry buffer is Outputs: responses, and the

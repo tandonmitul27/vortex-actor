@@ -73,10 +73,10 @@ int main(int argc, char** argv) {
         vx_buffer_h target_buf = bufs.filled("target", empty.data(), target_size, &arg.target_addr);
         vx_buffer_h time_buf   = bufs.zeroed("time", time_size, &arg.time_addr);
         // the REPLY ring holds every dart an actor can have in flight
-        const uint32_t lgcap[NUM_MB] = { log2u(ring_slots), std::max(log2u(ring_slots), log2u(darts)) };
+        const uint32_t min_lgcap[NUM_MB] = { 0, log2u(darts) };
         if (config == CFG_ACTOR) {
-            fgc::alloc_runtime<rp_pkt_t>(bufs, &arg.rt, mach, rtcfg, NUM_MB, lgcap[0],
-                               recv_batch, term_period, 1, lgcap);
+            fgc::alloc_runtime<rp_pkt_t>(bufs, &arg.rt, mach, rtcfg, NUM_MB, log2u(ring_slots),
+                               recv_batch, term_period, 1, min_lgcap);
         }
         bufs.write_tags();
 
@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
 
         std::cout << "fgc_rp: config=" << config_names[config] << " actors=" << N
                   << " darts/actor=" << darts << " slots=" << slots
-                  << " ring=" << (1u << lgcap[0]) << "/" << (1u << lgcap[1]) << " R=" << recv_batch << " " << fgc::rt_describe(rtcfg)
+                  << " ring=" << (1u << arg.rt.mb[0].lgcap) << "/" << (1u << arg.rt.mb[1].lgcap) << " R=" << recv_batch << " " << fgc::rt_describe(rtcfg)
                   << " K=" << term_period << " grid=" << mach.cores << " block=" << mach.block() << std::endl;
 
         vx_launch_info_t li{};

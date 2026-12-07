@@ -38,7 +38,7 @@ struct PageRankPull {
     if (mb == MB_REQUEST) {
       pkt.rank = rank[pkt.src];
       pkt.deg  = offsets[pkt.src + 1] - offsets[pkt.src];
-      rt.send(MB_RESPONSE, pkt, from);
+      rt.handler_send(MB_RESPONSE, pkt, from);
     } else {
       acc[pkt.dst] += pkt.rank / (float)pkt.deg;
     }

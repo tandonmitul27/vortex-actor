@@ -30,7 +30,7 @@
 #define ALLOC_BASE_ADDR   VX_MEM_USER_BASE_ADDR
 
 #if (VX_CFG_XLEN == 64)
-#define GLOBAL_MEM_SIZE    0x200000000  // 8 GB
+#define GLOBAL_MEM_SIZE    0x800000000  // 32 GB (simx RAM is sparse: capacity only)
 #else
 #define GLOBAL_MEM_SIZE    0x100000000  // 4 GB
 #endif

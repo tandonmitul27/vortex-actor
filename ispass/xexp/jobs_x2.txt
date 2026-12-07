@@ -1,0 +1,5 @@
+build_b4c64sk|fgc_ig|o3s2e1|m4096|-m4096 -l16
+build_b4c64sk|fgc_ig|o1s0e1|m4096|-m4096 -l16
+build_b4c64sk|fgc_pl|o1s0e1|l64|-l64 -z8 -i3
+build_b4c64sk|fgc_hs|o1s0e1|m4096|-m4096 -l16
+build_b4c64sk|fgc_ts|o1s0e1|l256|-l256 -z4

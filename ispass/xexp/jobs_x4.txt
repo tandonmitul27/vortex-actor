@@ -1,0 +1,432 @@
+build_b4c64|fgc_pl|o0s2e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_pl|o0s2e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_rp|o0s2e1|l256_t4|-l256 -t4
+build_b4c64|fgc_rp|o0s2e1|l256_t64|-l256 -t64
+build_b4c64|fgc_pl|o3s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_pl|o3s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_pl|o0s2e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_pl|o0s2e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_pl|o2s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_pl|o2s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_pl|o1s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_pl|o1s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_ps|o0s2e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_ps|o0s2e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_rp|o2s0e1|l256_t4|-l256 -t4
+build_b4c64|fgc_rp|o2s0e1|l256_t64|-l256 -t64
+build_b4c64|fgc_rp|o3s0e1|l256_t4|-l256 -t4
+build_b4c64|fgc_rp|o3s0e1|l256_t64|-l256 -t64
+build_b4c64|fgc_ig|o0s2e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_ig|o0s2e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_rp|o1s0e1|l256_t4|-l256 -t4
+build_b4c64|fgc_rp|o1s0e1|l256_t64|-l256 -t64
+build_b4c64|fgc_ps|o2s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_ps|o2s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_pl|o2s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_pl|o2s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_ig|o2s0e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_ig|o2s0e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_pl|o3s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_pl|o3s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_ps|o3s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_ps|o3s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_ps|o1s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b4c64|fgc_ps|o1s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b4c64|fgc_ig|o3s0e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_ig|o3s0e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_ts|o0s2e1|l16_t4|-l16 -z4 -t4
+build_b4c64|fgc_ts|o0s2e1|l16_t64|-l16 -z4 -t64
+build_b4c64|fgc_pl|o1s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_pl|o1s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_ps|o0s2e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_ps|o0s2e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_hs|o0s2e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_hs|o0s2e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_ig|o1s0e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_ig|o1s0e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_ts|o2s0e1|l16_t4|-l16 -z4 -t4
+build_b4c64|fgc_ts|o2s0e1|l16_t64|-l16 -z4 -t64
+build_b4c64|fgc_ts|o3s0e1|l16_t4|-l16 -z4 -t4
+build_b4c64|fgc_ts|o3s0e1|l16_t64|-l16 -z4 -t64
+build_b4c64|fgc_rp|o0s2e1|l16_t4|-l16 -t4
+build_b4c64|fgc_rp|o0s2e1|l16_t64|-l16 -t64
+build_b4c64|fgc_ts|o0s2e1|l4_t4|-l4 -z4 -t4
+build_b4c64|fgc_ts|o0s2e1|l4_t64|-l4 -z4 -t64
+build_b4c64|fgc_ps|o2s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_ps|o2s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_ps|o3s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_ps|o3s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_hs|o3s0e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_hs|o3s0e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_ps|o1s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b4c64|fgc_ps|o1s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b4c64|fgc_hs|o2s0e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_hs|o2s0e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_ts|o1s0e1|l16_t4|-l16 -z4 -t4
+build_b4c64|fgc_ts|o1s0e1|l16_t64|-l16 -z4 -t64
+build_b4c64|fgc_ig|o0s2e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_ig|o0s2e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_ts|o2s0e1|l4_t4|-l4 -z4 -t4
+build_b4c64|fgc_ts|o2s0e1|l4_t64|-l4 -z4 -t64
+build_b4c64|fgc_ts|o3s0e1|l4_t4|-l4 -z4 -t4
+build_b4c64|fgc_ts|o3s0e1|l4_t64|-l4 -z4 -t64
+build_b4c64|fgc_hs|o1s0e1|m256_t4|-m256 -l16 -t4
+build_b4c64|fgc_hs|o1s0e1|m256_t64|-m256 -l16 -t64
+build_b4c64|fgc_rp|o3s0e1|l16_t4|-l16 -t4
+build_b4c64|fgc_rp|o3s0e1|l16_t64|-l16 -t64
+build_b4c64|fgc_rp|o2s0e1|l16_t4|-l16 -t4
+build_b4c64|fgc_rp|o2s0e1|l16_t64|-l16 -t64
+build_b4c64|fgc_ts|o1s0e1|l4_t4|-l4 -z4 -t4
+build_b4c64|fgc_ts|o1s0e1|l4_t64|-l4 -z4 -t64
+build_b4c64|fgc_rp|o1s0e1|l16_t4|-l16 -t4
+build_b4c64|fgc_rp|o1s0e1|l16_t64|-l16 -t64
+build_b4c64|fgc_ig|o2s0e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_ig|o2s0e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_ig|o3s0e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_ig|o3s0e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_hs|o0s2e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_hs|o0s2e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_ig|o1s0e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_ig|o1s0e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_hs|o3s0e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_hs|o3s0e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_hs|o2s0e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_hs|o2s0e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_hs|o1s0e1|m16_t4|-m16 -l16 -t4
+build_b4c64|fgc_hs|o1s0e1|m16_t64|-m16 -l16 -t64
+build_b4c64|fgc_tm|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_tm|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_tm|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_tm|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_tm|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_tm|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_tm|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_tm|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_pm|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_pm|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_pm|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_pm|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_pm|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_pm|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_pm|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_pm|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_bf|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_bf|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_bf|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_bf|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_bf|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_bf|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_bf|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b4c64|fgc_bf|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b4c64|fgc_tm|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_tm|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_tm|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_tm|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_tm|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_tm|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_tm|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_tm|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_pm|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_pm|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_pm|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_pm|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_pm|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_pm|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_pm|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_pm|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_bf|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_bf|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_bf|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_bf|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_bf|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_bf|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b4c64|fgc_bf|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b4c64|fgc_bf|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_pl|o0s2e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o0s2e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_pl|o2s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o2s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_pl|o1s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o1s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_pl|o3s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o3s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_rp|o0s2e1|l256_t4|-l256 -t4
+build_b1c16t64|fgc_rp|o0s2e1|l256_t64|-l256 -t64
+build_b1c16t64|fgc_pl|o0s2e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o0s2e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_rp|o2s0e1|l256_t4|-l256 -t4
+build_b1c16t64|fgc_rp|o2s0e1|l256_t64|-l256 -t64
+build_b1c16t64|fgc_ig|o0s2e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_ig|o0s2e1|m256_t64|-m256 -l16 -t64
+build_b1c16t64|fgc_rp|o3s0e1|l256_t4|-l256 -t4
+build_b1c16t64|fgc_rp|o3s0e1|l256_t64|-l256 -t64
+build_b1c64|fgc_pl|o0s2e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_pl|o0s2e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_ps|o0s2e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o0s2e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_rp|o1s0e1|l256_t4|-l256 -t4
+build_b1c16t64|fgc_rp|o1s0e1|l256_t64|-l256 -t64
+build_b1c16t64|fgc_ps|o2s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o2s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_ps|o3s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o3s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_pl|o2s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o2s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_pl|o3s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o3s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_ps|o1s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o1s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_ig|o2s0e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_ig|o2s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_pl|o2s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_pl|o2s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_ig|o3s0e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_ig|o3s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_pl|o3s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_pl|o3s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c64|fgc_pl|o2s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_pl|o2s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_pl|o1s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_pl|o1s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_pl|o1s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_pl|o1s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_ig|o1s0e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_ig|o1s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_rp|o0s2e1|l256_t4|-l256 -t4
+build_b1c64|fgc_rp|o0s2e1|l256_t64|-l256 -t64
+build_b1c16t64|fgc_ps|o0s2e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o0s2e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_pl|o3s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_pl|o3s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_ts|o0s2e1|l16_t4|-l16 -z4 -t4
+build_b1c16t64|fgc_ts|o0s2e1|l16_t64|-l16 -z4 -t64
+build_b1c64|fgc_ps|o0s2e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_ps|o0s2e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_hs|o0s2e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_hs|o0s2e1|m256_t64|-m256 -l16 -t64
+build_b1c16t64|fgc_ts|o2s0e1|l16_t4|-l16 -z4 -t4
+build_b1c16t64|fgc_ts|o2s0e1|l16_t64|-l16 -z4 -t64
+build_b1c64|fgc_rp|o2s0e1|l256_t4|-l256 -t4
+build_b1c64|fgc_rp|o2s0e1|l256_t64|-l256 -t64
+build_b1c64|fgc_pl|o0s2e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_pl|o0s2e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_ig|o0s2e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_ig|o0s2e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_rp|o3s0e1|l256_t4|-l256 -t4
+build_b1c64|fgc_rp|o3s0e1|l256_t64|-l256 -t64
+build_b1c16t64|fgc_ps|o2s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o2s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_ps|o0s2e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_ps|o0s2e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_ps|o3s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_ps|o3s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_hs|o3s0e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_hs|o3s0e1|m256_t64|-m256 -l16 -t64
+build_b1c16t64|fgc_ts|o3s0e1|l16_t4|-l16 -z4 -t4
+build_b1c16t64|fgc_ts|o3s0e1|l16_t64|-l16 -z4 -t64
+build_b1c16t64|fgc_ps|o3s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o3s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_ps|o2s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_ps|o2s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_hs|o2s0e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_hs|o2s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_rp|o1s0e1|l256_t4|-l256 -t4
+build_b1c64|fgc_rp|o1s0e1|l256_t64|-l256 -t64
+build_b1c16t64|fgc_rp|o0s2e1|l16_t4|-l16 -t4
+build_b1c16t64|fgc_rp|o0s2e1|l16_t64|-l16 -t64
+build_b1c16t64|fgc_ts|o0s2e1|l4_t4|-l4 -z4 -t4
+build_b1c16t64|fgc_ts|o0s2e1|l4_t64|-l4 -z4 -t64
+build_b1c64|fgc_ig|o2s0e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_ig|o2s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_ig|o3s0e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_ig|o3s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_ps|o1s0e1|l16_t4|-l16 -z8 -i3 -t4
+build_b1c64|fgc_ps|o1s0e1|l16_t64|-l16 -z8 -i3 -t64
+build_b1c16t64|fgc_ts|o1s0e1|l16_t4|-l16 -z4 -t4
+build_b1c16t64|fgc_ts|o1s0e1|l16_t64|-l16 -z4 -t64
+build_b1c16t64|fgc_ps|o1s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c16t64|fgc_ps|o1s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_hs|o1s0e1|m256_t4|-m256 -l16 -t4
+build_b1c16t64|fgc_hs|o1s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_ig|o1s0e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_ig|o1s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_ps|o2s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_ps|o2s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_ts|o3s0e1|l4_t4|-l4 -z4 -t4
+build_b1c16t64|fgc_ts|o3s0e1|l4_t64|-l4 -z4 -t64
+build_b1c64|fgc_hs|o0s2e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_hs|o0s2e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_pl|o1s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_pl|o1s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_ps|o1s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_ps|o1s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c16t64|fgc_rp|o2s0e1|l16_t4|-l16 -t4
+build_b1c16t64|fgc_rp|o2s0e1|l16_t64|-l16 -t64
+build_b1c16t64|fgc_rp|o3s0e1|l16_t4|-l16 -t4
+build_b1c16t64|fgc_rp|o3s0e1|l16_t64|-l16 -t64
+build_b1c16t64|fgc_ts|o2s0e1|l4_t4|-l4 -z4 -t4
+build_b1c16t64|fgc_ts|o2s0e1|l4_t64|-l4 -z4 -t64
+build_b1c64|fgc_ts|o0s2e1|l16_t4|-l16 -z4 -t4
+build_b1c64|fgc_ts|o0s2e1|l16_t64|-l16 -z4 -t64
+build_b1c64|fgc_ps|o3s0e1|l4_t4|-l4 -z8 -i3 -t4
+build_b1c64|fgc_ps|o3s0e1|l4_t64|-l4 -z8 -i3 -t64
+build_b1c64|fgc_hs|o3s0e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_hs|o3s0e1|m256_t64|-m256 -l16 -t64
+build_b1c16t64|fgc_rp|o1s0e1|l16_t4|-l16 -t4
+build_b1c16t64|fgc_rp|o1s0e1|l16_t64|-l16 -t64
+build_b1c16t64|fgc_ts|o1s0e1|l4_t4|-l4 -z4 -t4
+build_b1c16t64|fgc_ts|o1s0e1|l4_t64|-l4 -z4 -t64
+build_b1c64|fgc_hs|o1s0e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_hs|o1s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_hs|o2s0e1|m256_t4|-m256 -l16 -t4
+build_b1c64|fgc_hs|o2s0e1|m256_t64|-m256 -l16 -t64
+build_b1c64|fgc_ts|o2s0e1|l16_t4|-l16 -z4 -t4
+build_b1c64|fgc_ts|o2s0e1|l16_t64|-l16 -z4 -t64
+build_b1c64|fgc_ts|o3s0e1|l16_t4|-l16 -z4 -t4
+build_b1c64|fgc_ts|o3s0e1|l16_t64|-l16 -z4 -t64
+build_b1c64|fgc_ts|o1s0e1|l16_t4|-l16 -z4 -t4
+build_b1c64|fgc_ts|o1s0e1|l16_t64|-l16 -z4 -t64
+build_b1c64|fgc_rp|o0s2e1|l16_t4|-l16 -t4
+build_b1c64|fgc_rp|o0s2e1|l16_t64|-l16 -t64
+build_b1c64|fgc_ts|o0s2e1|l4_t4|-l4 -z4 -t4
+build_b1c64|fgc_ts|o0s2e1|l4_t64|-l4 -z4 -t64
+build_b1c16t64|fgc_ig|o0s2e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_ig|o0s2e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_ig|o2s0e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_ig|o2s0e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_ig|o3s0e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_ig|o3s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_ig|o2s0e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_ig|o2s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_rp|o1s0e1|l16_t4|-l16 -t4
+build_b1c64|fgc_rp|o1s0e1|l16_t64|-l16 -t64
+build_b1c64|fgc_rp|o2s0e1|l16_t4|-l16 -t4
+build_b1c64|fgc_rp|o2s0e1|l16_t64|-l16 -t64
+build_b1c64|fgc_rp|o3s0e1|l16_t4|-l16 -t4
+build_b1c64|fgc_rp|o3s0e1|l16_t64|-l16 -t64
+build_b1c64|fgc_ts|o1s0e1|l4_t4|-l4 -z4 -t4
+build_b1c64|fgc_ts|o1s0e1|l4_t64|-l4 -z4 -t64
+build_b1c64|fgc_ts|o2s0e1|l4_t4|-l4 -z4 -t4
+build_b1c64|fgc_ts|o2s0e1|l4_t64|-l4 -z4 -t64
+build_b1c64|fgc_ts|o3s0e1|l4_t4|-l4 -z4 -t4
+build_b1c64|fgc_ts|o3s0e1|l4_t64|-l4 -z4 -t64
+build_b1c16t64|fgc_ig|o1s0e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_ig|o1s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_hs|o2s0e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_hs|o2s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_hs|o3s0e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_hs|o3s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_ig|o0s2e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_ig|o0s2e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_ig|o1s0e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_ig|o1s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_ig|o3s0e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_ig|o3s0e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_hs|o0s2e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_hs|o0s2e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_hs|o1s0e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_hs|o1s0e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_hs|o2s0e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_hs|o2s0e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_hs|o3s0e1|m16_t4|-m16 -l16 -t4
+build_b1c16t64|fgc_hs|o3s0e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_hs|o0s2e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_hs|o0s2e1|m16_t64|-m16 -l16 -t64
+build_b1c64|fgc_hs|o1s0e1|m16_t4|-m16 -l16 -t4
+build_b1c64|fgc_hs|o1s0e1|m16_t64|-m16 -l16 -t64
+build_b1c16t64|fgc_tm|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_tm|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_tm|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_tm|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_tm|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_tm|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_tm|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_tm|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_pm|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_pm|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_pm|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_pm|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_pm|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_pm|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_pm|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_pm|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_bf|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_bf|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_bf|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_bf|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_bf|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_bf|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_bf|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b1c16t64|fgc_bf|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b1c16t64|fgc_tm|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_tm|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_tm|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_tm|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_tm|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_tm|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_tm|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_tm|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_pm|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_pm|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_pm|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_pm|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_pm|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_pm|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_pm|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_pm|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_bf|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_bf|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_bf|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_bf|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_bf|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_bf|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b1c16t64|fgc_bf|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b1c16t64|fgc_bf|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_tm|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_tm|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_tm|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_tm|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_tm|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_tm|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_tm|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_tm|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_pm|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_pm|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_pm|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_pm|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_pm|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_pm|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_pm|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_pm|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_bf|o0s2e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_bf|o0s2e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_bf|o1s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_bf|o1s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_bf|o2s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_bf|o2s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_bf|o3s0e1|l16_t4|-l16 -z8 -t4
+build_b1c64|fgc_bf|o3s0e1|l16_t64|-l16 -z8 -t64
+build_b1c64|fgc_tm|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_tm|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_tm|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_tm|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_tm|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_tm|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_tm|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_tm|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_pm|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_pm|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_pm|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_pm|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_pm|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_pm|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_pm|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_pm|o3s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_bf|o0s2e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_bf|o0s2e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_bf|o1s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_bf|o1s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_bf|o2s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_bf|o2s0e1|l4_t64|-l4 -z8 -t64
+build_b1c64|fgc_bf|o3s0e1|l4_t4|-l4 -z8 -t4
+build_b1c64|fgc_bf|o3s0e1|l4_t64|-l4 -z8 -t64

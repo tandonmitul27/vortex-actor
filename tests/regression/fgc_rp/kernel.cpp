@@ -37,10 +37,10 @@ struct RandPerm {
       } else {
         pkt.val |= RP_REJECTED;
       }
-      rt.send(MB_REPLY, pkt, from);
+      rt.handler_send(MB_REPLY, pkt, from);
     } else if (pkt.val & RP_REJECTED) {
       uint32_t r = rp_slot(me, draws++, range);
-      rt.send(MB_THROW, rp_pkt_t{r / N, pkt.val & ~RP_REJECTED}, r % N);
+      rt.handler_send(MB_THROW, rp_pkt_t{r / N, pkt.val & ~RP_REJECTED}, r % N);
     } else if (++hits == R) {
       rt.done(MB_THROW);
     }

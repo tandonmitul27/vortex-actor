@@ -120,6 +120,7 @@ private:
   bool platform_reset_ = false;
   uint64_t perf_mem_reads_ = 0;
   uint64_t fgc_runs_ = 0;
+  uint64_t fgc_end_ = 0;   // cycles of the last launch
   uint64_t perf_mem_writes_ = 0;
   uint64_t perf_mem_latency_ = 0;
   uint64_t perf_mem_pending_reads_ = 0;

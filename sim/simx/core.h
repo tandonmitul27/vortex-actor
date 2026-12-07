@@ -194,7 +194,15 @@ public:
   const PerfStats& perf_stats() const;
   PerfStats& perf_stats();
 
-  const fgc::PcMap& fgc_pcs() const;
+  const fgc::PcBanks& fgc_pcs() const;
+
+  const fgc::TlCore& fgc_timeline() const;
+
+  const fgc::EventLog& fgc_events() const;
+
+  const fgc::WarpBanks& fgc_warps() const;
+
+  const fgc::MsgStats& fgc_msgs() const;
 
   int get_exitcode() const;
 

@@ -31,7 +31,7 @@ struct IndexGather {
     // @step handler
     if (mb == MB_REQUEST) {
       pkt.val = mine[pkt.val];
-      rt.send(MB_RESPONSE, pkt, from);
+      rt.handler_send(MB_RESPONSE, pkt, from);
     } else {
       tgt[pkt.idx] = pkt.val;
     }

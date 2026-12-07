@@ -59,7 +59,11 @@ endif
 
 ifeq ($(XLEN),64)
 	VX_CFLAGS += -march=rv64imafd$(C_EXT)$(ZACAS_EXT)$(ZFHMIN_EXT) -mabi=lp64d
-	STARTUP_ADDR ?= 0x180000000
+	# 4 GB: the ISPASS main sweep (1x4x4, 1x4x16, 4x4x16) used this address.
+	# The image at 4 GB splits the heap in two; the sensitivity machines and the
+	# largest random permutation runs used STARTUP_ADDR=0x200000000 (8 GB, just
+	# above the stack window), which keeps the heap below it in one range.
+	STARTUP_ADDR ?= 0x100000000
 else
 	VX_CFLAGS += -march=rv32imaf$(C_EXT)$(ZACAS_EXT)$(ZFHMIN_EXT) -mabi=ilp32f
 	STARTUP_ADDR ?= 0x80000000

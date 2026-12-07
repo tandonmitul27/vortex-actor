@@ -4,9 +4,11 @@
 // A GPU actor runtime with the semantics of HClib's bale_actor selectors.
 //
 // One actor is one thread. An actor has NMB mailboxes of messages of type T,
-// each with a handler run by the owner, one message at a time. send() is
+// each with a handler run by the owner, one message at a time. Sending is
 // non-blocking: a message the buffer cannot take yet waits in the sender's
-// out-slot while the sender keeps processing its own mail. done(mb) says the
+// out-slot (one from the main body's send(), up to FGC_OUT from handlers'
+// handler_send() in a FIFO of their own) while the sender keeps processing
+// its own mail. done(mb) says the
 // actor sends nothing more on mailbox mb. A mailbox ends once every actor
 // called done on it and every message sent on it was processed; then each
 // actor calls done on the next mailbox. run() returns when every mailbox has
@@ -107,6 +109,8 @@ class Actor {
   static constexpr bool kGroup = kTopo == FGC_TOPO_MPSC_WARP || kTopo == FGC_TOPO_MPSC_CTA;
   // the CTA works together each pass
   static constexpr bool kCta = kSender == FGC_SENDER_CTA || kTopo == FGC_TOPO_MPSC_CTA;
+  static constexpr uint32_t kOut = FGC_OUT;
+  static_assert((kOut & (kOut - 1)) == 0, "FGC_OUT is a power of two");
 
 public:
   Actor(const fgc_rt_args_t* rt, uint32_t me) : rt_(rt), me_(me) {
@@ -131,6 +135,12 @@ public:
       pdst_[mb]    = 0;
       pend_[mb]    = false;
       claimed_[mb] = false;
+      ofront_[mb]  = 0;
+      on_[mb]      = 0;
+      oc_[mb]      = 0;
+      for (uint32_t e = 0; e < kOut; ++e) {
+        odst_[mb][e] = 0;
+      }
     }
     this->reset();
     // the runtime's local memory starts zeroed
@@ -151,8 +161,8 @@ public:
     this->reset();
   }
 
-  // Takes msg for actor dst unless mailbox mb's out-slot still holds an
-  // earlier message.
+  // The main body's send: takes msg for actor dst unless mailbox mb's
+  // out-slot still holds an earlier message.
   bool send(uint32_t mb, const T& msg, uint32_t dst) {
     if (pend_[mb]) {
       return false;
@@ -160,6 +170,16 @@ public:
     this->stage(mb, msg, dst, false);
     ++sent_[mb];
     return true;
+  }
+
+  // A handler's send, on a mailbox its App::kSendsFrom names: never fails,
+  // since a message is taken only while that mailbox's FIFO has room. The
+  // message waits in the FIFO for the next flush, where the warp is converged
+  // (a claim from inside a handler would run with the lanes of a divergent
+  // receive). Apart from send() so that neither path carries the other's code.
+  void handler_send(uint32_t mb, const T& msg, uint32_t dst) {
+    ++sent_[mb];
+    this->enqueue(mb, msg, dst);
   }
 
   void done(uint32_t mb) {
@@ -195,7 +215,8 @@ public:
 
   // The actor loop. App provides main_step(Actor&), which sends until a send
   // fails or its work is over (and then calls done), process(Actor&, mb, msg,
-  // from), and kSendsFrom[NMB], the mailboxes each handler may send on.
+  // from), which sends with handler_send, and kSendsFrom[NMB], the mailboxes
+  // each handler may send on.
   template <typename App>
   void run(App& app) {
     uint32_t idle = 0;
@@ -212,16 +233,16 @@ public:
       // the whole warp (or CTA) is converged here
       if (kTerm == FGC_TERM_T0) {
         for (uint32_t mb = 0; mb < NMB; ++mb) {
-          if (!pend_[mb] && mark_next_[mb] < rt_->num_actors) {
-            this->stage(mb, pmsg_[mb], mark_next_[mb]++, true);
+          if (!pend_[mb] && !this->fifo_busy<App>(mb) && mark_next_[mb] < rt_->num_actors) {
+            this->stage(mb, T{}, mark_next_[mb]++, true);
           }
         }
       }
       bool progress = false;
       bool pending = false;
       for (uint32_t mb = 0; mb < NMB; ++mb) {
-        progress = this->flush(mb) || progress;
-        pending = pending || pend_[mb];
+        progress = this->flush<App>(mb) || progress;
+        pending = pending || pend_[mb] || this->fifo_busy<App>(mb);
       }
       // @step loop
       if (!all_ended && !pending) {
@@ -240,7 +261,7 @@ public:
         idle = 0;
         // @step term
         for (uint32_t mb = 0; mb < NMB; ++mb) {
-          if (!ended_[mb] && done_[mb] && !pend_[mb] && this->ended(mb)) {
+          if (!ended_[mb] && done_[mb] && !pend_[mb] && !this->fifo_busy<App>(mb) && this->ended(mb)) {
             ended_[mb] = true;
             if (mb + 1 < NMB) {
               this->done(mb + 1);
@@ -255,6 +276,9 @@ public:
   uint32_t id() const { return me_; }
 
 private:
+  // Places a main-body message (or a T0 marker) in mailbox mb's out-slot.
+  // Kept apart from the handlers' FIFO: indexed by mailbox only, it stays in
+  // registers, where a FIFO entry lives on the stack.
   void stage(uint32_t mb, const T& msg, uint32_t dst, bool marker) {
     pdst_[mb]    = dst;
     pmsg_[mb]    = msg;
@@ -263,26 +287,55 @@ private:
     claimed_[mb] = false;
   }
 
-  // True when the warp's lanes (or the CTA's threads) have all ended. A CTA
-  // vote counts the warps still running in one of three words, so the word a
-  // pass resets is one no warp still reads or already adds to.
+  // True when mailbox mb has a FIFO, that is some handler of App sends on it;
+  // the FIFO code is compiled for those mailboxes only.
+  template <typename App>
+  static constexpr bool has_fifo(uint32_t mb) {
+    uint32_t m = 0;
+    for (uint32_t i = 0; i < NMB; ++i) {
+      m |= App::kSendsFrom[i];
+    }
+    return (m >> mb) & 1;
+  }
+
+  template <typename App>
+  bool fifo_busy(uint32_t mb) const {
+    return has_fifo<App>(mb) && on_[mb] != 0;
+  }
+
+  // Appends a handler's message to mailbox mb's FIFO.
+  void enqueue(uint32_t mb, const T& msg, uint32_t dst) {
+    uint32_t e = (ofront_[mb] + on_[mb]) & (kOut - 1);
+    odst_[mb][e] = dst;
+    omsg_[mb][e] = msg;
+    ++on_[mb];
+  }
+
+  // True when the warp's lanes (or the CTA's threads) have all ended.
   bool leave(bool all_ended) {
     bool warp_ended = vx_vote_all(all_ended);
     if constexpr (!kCta) {
       return warp_ended;
     }
+    return !this->cta_any(!warp_ended);
+  }
+
+  // True when the warp-uniform w holds on any warp of the CTA. The vote
+  // counts the warps in one of three words, so the word a vote resets is one
+  // no warp still reads or already adds to.
+  bool cta_any(bool w) {
     auto v = reinterpret_cast<volatile uint32_t*>(lmem_ + rt_->lm_vote);
     uint32_t p = pass_;
     pass_ = (p == 2) ? 0 : p + 1;
-    if (!warp_ended && lane_ == 0) {
+    if (w && lane_ == 0) {
       __atomic_fetch_add(&v[p], 1, __ATOMIC_RELAXED);
     }
     __syncthreads();
-    bool leave = v[p] == 0;
+    bool any = v[p] != 0;
     if (local_ == 0) {
       v[pass_ == 2 ? 0 : pass_ + 1] = 0;
     }
-    return leave;
+    return any;
   }
 
   // The queue a message for actor dst goes to.
@@ -306,51 +359,117 @@ private:
     return __atomic_fetch_add(&tail[q], n, __ATOMIC_RELAXED);
   }
 
-  // Claims a ticket for every lane whose out-slot of mailbox mb has none, then
-  // publishes every claimed message whose slot is free. Warp-converged (and
-  // CTA-converged with CTA senders).
+  // Claims a ticket for every message in mailbox mb's out-slot that has none
+  // (the main body's, then the FIFO's in order), then publishes them while
+  // their slots are free. Warp-converged (and CTA-converged with CTA senders).
+  template <typename App>
   bool flush(uint32_t mb) {
+    const bool fifo = has_fifo<App>(mb);
     // @step claim
-    bool want = pend_[mb] && !claimed_[mb];
-    uint32_t q = this->queue_of(pdst_[mb]);
     auto tail = reinterpret_cast<uint32_t*>(this->args(mb).tail);
-    if (kSender == FGC_SENDER_CTA) {
-      this->cta_claim(mb, want, q, tail);
-    } else if (kSender == FGC_SENDER_WARP) {
-      size_t todo = vx_vote_ballot(want);
-      while (todo != 0) {
-        uint32_t leader = __builtin_ctzl(todo);
-        if (lane_ == leader) {
-          xchg_[0] = q;
-        }
-        uint32_t key = xchg_[0];
-        bool mine = want && q == key;
-        size_t group = vx_vote_ballot(mine);
-        if (lane_ == leader) {
-          xchg_[1] = this->take(tail, key, (uint32_t)__builtin_popcountl(group));
-        }
-        uint32_t base = xchg_[1];
-        if (mine) {
-          pticket_[mb] = base + (uint32_t)__builtin_popcountl(group & (((size_t)1 << lane_) - 1));
-          claimed_[mb] = true;
-          want = false;
-        }
-        todo &= ~group;
+    if (kSender == FGC_SENDER_THREAD) {
+      if (pend_[mb] && !claimed_[mb]) {
+        pq_[mb]      = this->queue_of(pdst_[mb]);
+        pticket_[mb] = this->take(tail, pq_[mb], 1);
+        claimed_[mb] = true;
       }
-    } else if (want) {
-      pticket_[mb] = this->take(tail, q, 1);
-      claimed_[mb] = true;
+    } else {
+      // each round claims every lane's next message
+      for (;;) {
+        bool main = pend_[mb] && !claimed_[mb];
+        bool want = main || (fifo && oc_[mb] < on_[mb]);
+        bool any  = vx_vote_any(want) != 0;
+        if (kSender == FGC_SENDER_CTA) {
+          any = this->cta_any(any);
+        }
+        if (!any) {
+          break;
+        }
+        uint32_t e = (ofront_[mb] + oc_[mb]) & (kOut - 1);
+        uint32_t q = this->queue_of(main ? pdst_[mb] : odst_[mb][e]);
+        uint32_t t = kSender == FGC_SENDER_CTA ? this->cta_claim(want, q, tail)
+                                               : this->warp_claim(want, q, tail);
+        if (main) {
+          pq_[mb]      = q;
+          pticket_[mb] = t;
+          claimed_[mb] = true;
+        } else if (want) {
+          oq_[mb][e]      = q;
+          oticket_[mb][e] = t;
+          ++oc_[mb];
+        }
+      }
     }
-    pq_[mb] = q;
     // @step end
-    return pend_[mb] && claimed_[mb] && this->publish(mb);
+    bool sent = false;
+    if (pend_[mb] && claimed_[mb]
+     && this->write_slot(mb, pq_[mb], pticket_[mb], pmsg_[mb], pdst_[mb], pmark_[mb])) {
+      pend_[mb] = false;
+      sent = true;
+    }
+    if (fifo && on_[mb] != 0) {
+      sent = this->flush_fifo(mb) || sent;
+    }
+    return sent;
+  }
+
+  // The FIFO's part of flush, out of line, so that only a pass with handler
+  // messages waiting pays for its registers. Thread senders claim here (warp
+  // and CTA senders claimed in flush's rounds, which need the whole group);
+  // no collective, so lanes may call it apart.
+  __attribute__((noinline)) bool flush_fifo(uint32_t mb) {
+    if (kSender == FGC_SENDER_THREAD) {
+      // @step claim
+      auto tail = reinterpret_cast<uint32_t*>(this->args(mb).tail);
+      while (oc_[mb] < on_[mb]) {
+        uint32_t e = (ofront_[mb] + oc_[mb]) & (kOut - 1);
+        oq_[mb][e]      = this->queue_of(odst_[mb][e]);
+        oticket_[mb][e] = this->take(tail, oq_[mb][e], 1);
+        ++oc_[mb];
+      }
+      // @step end
+    }
+    bool sent = false;
+    while (oc_[mb] != 0 && this->publish(mb)) {
+      ofront_[mb] = (ofront_[mb] + 1) & (kOut - 1);
+      --on_[mb];
+      --oc_[mb];
+      sent = true;
+    }
+    return sent;
+  }
+
+  // Warp claims: the lanes sending to one queue share one take, the leader
+  // handing out tickets through the warp's word pair in local memory.
+  uint32_t warp_claim(bool want, uint32_t q, uint32_t* tail) {
+    uint32_t ticket = 0;
+    size_t todo = vx_vote_ballot(want);
+    while (todo != 0) {
+      uint32_t leader = __builtin_ctzl(todo);
+      if (lane_ == leader) {
+        xchg_[0] = q;
+      }
+      uint32_t key = xchg_[0];
+      bool mine = want && q == key;
+      size_t group = vx_vote_ballot(mine);
+      if (lane_ == leader) {
+        xchg_[1] = this->take(tail, key, (uint32_t)__builtin_popcountl(group));
+      }
+      uint32_t base = xchg_[1];
+      if (mine) {
+        ticket = base + (uint32_t)__builtin_popcountl(group & (((size_t)1 << lane_) - 1));
+        want = false;
+      }
+      todo &= ~group;
+    }
+    return ticket;
   }
 
   // CTA claims: lanes insert their queue into a hash table in local memory
   // (key q + 1, 0 empty) and take a rank in its group; after a barrier each
   // thread claims the tickets of its table entries and clears them; after a
   // second barrier each lane reads its group's base.
-  void cta_claim(uint32_t mb, bool want, uint32_t q, uint32_t* tail) {
+  uint32_t cta_claim(bool want, uint32_t q, uint32_t* tail) {
     const uint32_t lg_h = rt_->lg_block + 1;
     const uint32_t H = 1u << lg_h;
     auto key  = reinterpret_cast<uint32_t*>(lmem_ + rt_->lm_claim);
@@ -379,43 +498,46 @@ private:
       }
     }
     __syncthreads();
-    if (want) {
-      pticket_[mb] = base[e] + rank;
-      claimed_[mb] = true;
-    }
+    return want ? base[e] + rank : 0;
   }
 
-  // Writes the claimed message of mailbox mb if its slot is free.
+  // Writes the oldest message of mailbox mb's FIFO (claimed) if its slot is
+  // free.
   bool publish(uint32_t mb) {
+    uint32_t e = ofront_[mb];
+    return this->write_slot(mb, oq_[mb][e], oticket_[mb][e], omsg_[mb][e], odst_[mb][e], false);
+  }
+
+  // Writes a message into ticket t's slot of queue q if the slot is free.
+  bool write_slot(uint32_t mb, uint32_t q, uint32_t t, const T& msg, uint32_t dst, bool marker) {
     // @step publish
     uint32_t lg  = this->args(mb).lgcap;
-    auto ring    = reinterpret_cast<Slot<T>*>(this->args(mb).slots) + ((uint64_t)pq_[mb] << lg);
-    auto slot    = ring + (pticket_[mb] & ((1u << lg) - 1));
-    uint32_t lap = (pticket_[mb] >> lg) << 1;
+    auto ring    = reinterpret_cast<Slot<T>*>(this->args(mb).slots) + ((uint64_t)q << lg);
+    auto slot    = ring + (t & ((1u << lg) - 1));
+    uint32_t lap = (t >> lg) << 1;
     if (l2_load32(&slot->seq) != lap) {
       return false;
     }
-    slot->from = pmark_[mb] ? (me_ | kMarker) : me_;
+    slot->from = marker ? (me_ | kMarker) : me_;
     if constexpr (kGroup) {
-      slot->to = pdst_[mb];
+      slot->to = dst;
     }
-    slot->msg = pmsg_[mb];
+    slot->msg = msg;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     *reinterpret_cast<volatile uint32_t*>(&slot->seq) = lap + 1;
-    pend_[mb] = false;
     // @step end
     return true;
   }
 
-  // A message is taken only while the out-slots of the mailboxes its handler
-  // sends on (App::kSendsFrom[mb], a bit per mailbox) are free. A handler that
-  // sends nothing is never held back, which keeps a request-reply chain free
-  // of deadlock.
+  // A message is taken only while the FIFOs of the mailboxes its handler
+  // sends on (App::kSendsFrom[mb], a bit per mailbox) have room, so a
+  // handler's send (one per call) never fails. A handler that sends nothing is
+  // never held back, which keeps a request-reply chain free of deadlock.
   template <typename App>
   bool blocked(uint32_t mb) const {
     uint32_t pending = 0;
     for (uint32_t m = 0; m < NMB; ++m) {
-      pending |= (uint32_t)pend_[m] << m;
+      pending |= (uint32_t)(has_fifo<App>(m) && on_[m] == kOut) << m;
     }
     return (App::kSendsFrom[mb] & pending) != 0;
   }
@@ -640,6 +762,7 @@ private:
   uint32_t unpub_[NMB];
   uint32_t marks_[NMB];
   uint32_t mark_next_[NMB];
+  // the main body's out-slot: a message (claimed or not) per mailbox
   uint32_t pticket_[NMB];
   uint32_t pdst_[NMB];
   uint32_t pq_[NMB];
@@ -647,6 +770,14 @@ private:
   bool     pmark_[NMB];
   bool     pend_[NMB];
   bool     claimed_[NMB];
+  // the handlers' FIFOs: on_ messages from ofront_, the first oc_ claimed
+  uint32_t ofront_[NMB];
+  uint32_t on_[NMB];
+  uint32_t oc_[NMB];
+  uint32_t oticket_[NMB][kOut];
+  uint32_t odst_[NMB][kOut];
+  uint32_t oq_[NMB][kOut];
+  T        omsg_[NMB][kOut];
   bool     done_[NMB];
   bool     ended_[NMB];
 };

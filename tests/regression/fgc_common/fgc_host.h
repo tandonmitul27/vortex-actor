@@ -82,7 +82,7 @@ public:
             CHECK(vx_queue_finish(q_, VX_TIMEOUT_INFINITE));
             zeros_.assign(size, 0);
         }
-        CHECK(vx_enqueue_write(q_, buf, 0, zeros_.data(), size, 0, nullptr, nullptr));
+        this->write(buf, zeros_.data(), size);
         bufs_.push_back(buf);
         tags_.push_back({ name, *addr, size });
         return buf;
@@ -95,7 +95,7 @@ public:
         CHECK(vx_buffer_address(buf, addr));
         auto src = static_cast<const uint8_t*>(data);
         copies_.emplace_back(src, src + size);
-        CHECK(vx_enqueue_write(q_, buf, 0, copies_.back().data(), size, 0, nullptr, nullptr));
+        this->write(buf, copies_.back().data(), size);
         bufs_.push_back(buf);
         tags_.push_back({ name, *addr, size });
         return buf;
@@ -112,6 +112,14 @@ public:
     }
 
 private:
+    // Each upload completes before the next is queued. Queued back to back,
+    // the device sees them spaced by the host's timing, and a multi-core
+    // kernel's cycles then vary from run to run.
+    void write(vx_buffer_h buf, const void* src, uint64_t size) {
+        CHECK(vx_enqueue_write(q_, buf, 0, src, size, 0, nullptr, nullptr));
+        CHECK(vx_queue_finish(q_, VX_TIMEOUT_INFINITE));
+    }
+
     struct Tag { std::string name; uint64_t base, size; };
     vx_device_h dev_;
     vx_queue_h q_;
@@ -130,14 +138,17 @@ inline uint32_t exact_log2(uint32_t x, const char* what) {
 }
 
 // The runtime's buffers for configuration cfg on machine m. Per mailbox and
-// ring set: the queues (rings of 1 << lgcap slots per consumer actor, so a
-// queue a group reads holds the group's share; mb_lgcap[mb] if given), their
+// ring set: the queues, their
 // tails and, for SPSC, the receivers' heads; termination counters for every
-// epoch; and the local-memory layout per CTA.
+// epoch; and the local-memory layout per CTA. Every receiver gets 1 << lgcap
+// slots in every topology: one queue per actor holds them, a queue a group
+// reads holds the group's, and SPSC splits them over the receiver's senders,
+// at least one slot per pair. mb_min_lgcap[mb], if given, is a floor per queue
+// that an app needs for deadlock freedom (never split).
 template <typename T>
 inline void alloc_runtime(Buffers& b, fgc_rt_args_t* rt, const Machine& m, const RtConfig& cfg,
                           uint32_t num_mb, uint32_t lgcap, uint32_t recv_batch, uint32_t term_period,
-                          uint32_t epochs = 1, const uint32_t* mb_lgcap = nullptr) {
+                          uint32_t epochs = 1, const uint32_t* mb_min_lgcap = nullptr) {
     const uint32_t N = m.actors();
     rt->num_actors  = N;
     rt->recv_batch  = recv_batch;
@@ -153,12 +164,14 @@ inline void alloc_runtime(Buffers& b, fgc_rt_args_t* rt, const Machine& m, const
     const uint32_t lg_group = cfg.topo == FGC_TOPO_MPSC_WARP ? rt->lg_threads
                             : cfg.topo == FGC_TOPO_MPSC_CTA  ? rt->lg_block : 0;
     const uint64_t queues   = cfg.topo == FGC_TOPO_SPSC ? (uint64_t)N * (N >> lg_prod) : (uint64_t)(N >> lg_group);
+    const uint32_t lg_send  = cfg.topo == FGC_TOPO_SPSC ? exact_log2(N >> lg_prod, "senders") : 0;
+    const uint32_t lg_queue = (lgcap > lg_send ? lgcap - lg_send : 0) + lg_group;
     b.zeroed("term", (uint64_t)epochs * num_mb * sizeof(fgc_term_t), &rt->term_addr);
     for (uint32_t set = 0; set < rt->ring_sets; ++set) {
         for (uint32_t mb = 0; mb < num_mb; ++mb) {
             auto& q = rt->mb[mb + num_mb * set];
             std::string id = std::to_string(mb + num_mb * set);
-            q.lgcap = (mb_lgcap ? mb_lgcap[mb] : lgcap) + lg_group;
+            q.lgcap = mb_min_lgcap ? std::max(lg_queue, mb_min_lgcap[mb] + lg_group) : lg_queue;
             b.zeroed(("ring" + id).c_str(), (queues << q.lgcap) * sizeof(Slot<T>), &q.slots);
             b.zeroed(("tail" + id).c_str(), queues * sizeof(uint32_t), &q.tail);
             q.heads = 0;

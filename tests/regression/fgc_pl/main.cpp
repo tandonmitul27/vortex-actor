@@ -82,6 +82,12 @@ int main(int argc, char** argv) {
 
     int errors = 0;
     {
+        // load the kernel first: the 64-bit image sits at a fixed address
+        // (4 GB) that large buffer sets would otherwise already cover
+        vx_module_h mod = nullptr;
+        vx_kernel_h kern = nullptr;
+        CHECK(vx_module_load_file(dev, kernel_file, &mod));
+        CHECK(vx_module_get_kernel(mod, "main", &kern));
         fgc::Buffers bufs(dev, q);
         kernel_arg_t arg{};
         arg.config     = config;
@@ -103,10 +109,6 @@ int main(int argc, char** argv) {
         }
         bufs.write_tags();
 
-        vx_module_h mod = nullptr;
-        vx_kernel_h kern = nullptr;
-        CHECK(vx_module_load_file(dev, kernel_file, &mod));
-        CHECK(vx_module_get_kernel(mod, "main", &kern));
 
         std::cout << "fgc_pl: config=" << config_names[config] << " actors=" << N
                   << " rows/actor=" << rows << " nnz=" << g.cols.size() << " iters=" << iters

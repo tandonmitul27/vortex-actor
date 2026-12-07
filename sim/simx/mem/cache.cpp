@@ -1200,6 +1200,7 @@ private:
         for (const auto &e : amo_passthru_) { if (!e.valid) ++free_slots; }
         if (free_slots <= pending_amo_probes_) {
           ++perf_stats_.mshr_stalls;
+          perf_stats_.fgc.stall(fgc::STALL_MSHR);
           return;
         }
         // Age-ordering: if a fill is in flight for this AMO's line, an
@@ -1213,6 +1214,7 @@ private:
         uint32_t amo_sector   = params_.addr_sector_id(core_req.addr);
         if (mshr_.lookup(amo_set_id, amo_addr_tag, amo_sector)) {
           ++perf_stats_.mshr_stalls;
+          perf_stats_.fgc.stall(fgc::STALL_MSHR);
           return;
         }
         // An older same-line access still inside the bank pipe allocates its
@@ -1221,6 +1223,7 @@ private:
         // pre-AMO fill (and the fill installs a pre-AMO line).
         if (this->pipeLineBusy(amo_set_id, amo_addr_tag)) {
           ++perf_stats_.mshr_stalls;
+          perf_stats_.fgc.stall(fgc::STALL_MSHR);
           return;
         }
       }
@@ -1236,6 +1239,7 @@ private:
       (void)is_amo;
       if (needs_mshr && mshr_occupancy_ >= mshr_.capacity()) {
         ++perf_stats_.mshr_stalls;
+          perf_stats_.fgc.stall(fgc::STALL_MSHR);
         return;
       }
       // Any admitted request may become a write-miss root: the lazy queue
@@ -2456,6 +2460,9 @@ public:
 
   uint64_t collisions() const { return collisions_; }
 
+  // collisions per fgc phase bank
+  uint64_t fgc_collisions(uint32_t b) const { return fgc_collisions_[b]; }
+
   // Tree levels register requests ahead of the banks.
   bool has_tree() const { return !levels_.empty(); }
 
@@ -2520,6 +2527,7 @@ protected:
       std::fill(rr.begin(), rr.end(), 0);
     }
     collisions_ = 0;
+    fgc_collisions_.fill(0);
     for (auto& offer : offers_) {
       offer.valid = false;
       offer.withdrawing = false;
@@ -2700,6 +2708,9 @@ protected:
       }
       if (granted) {
         collisions_ += wants.at(b) - 1;
+        if (fgc::out_path()) {
+          fgc_collisions_[fgc::bank()] += wants.at(b) - 1;
+        }
       }
     }
   }
@@ -2906,6 +2917,7 @@ private:
   bool skid_;
   bool held_ = false; // some bank's skid register is occupied this cycle
   uint64_t collisions_ = 0;
+  std::array<uint64_t, fgc::NUM_BANKS> fgc_collisions_{};
   // pair realignment, per port
   struct realign_t {
     bool     head_valid = false; // registered copy of the last cycle's head
@@ -3540,6 +3552,9 @@ public:
         perf_stats += bank->perf_stats();
       }
       perf_stats.bank_stalls = port_arb_->collisions();
+      for (uint32_t b = 0; b < fgc::NUM_BANKS; ++b) {
+        perf_stats.fgc.stalls[b][fgc::STALL_BANK] = port_arb_->fgc_collisions(b);
+      }
     }
     return perf_stats;
   }

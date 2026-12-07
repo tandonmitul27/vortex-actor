@@ -1,17 +1,24 @@
 # ISPASS branch: a base Vortex for fine-grained communication studies
 
-This branch is upstream Vortex (`ccf811e11`) with four additions. The first
-three are in SimX, and the fourth is software that runs on it:
+This branch is upstream Vortex (`ccf811e11`) with five additions. The first
+three are in SimX, the fourth is software that runs on it, and the fifth is
+the scripts of the study:
 
-1. **Four base machines** (`profiles/base_*.json`), from 1 to 16 cores.
+1. **Nine base machines** (`profiles/base_*.json`), from 1 to 16 cores.
 2. **Per-PC counters.** Each warp-cycle is charged to one instruction and
    one state. Each memory request is counted at every level, by the
-   instruction that issued it and by the buffer it touches.
+   instruction that issued it and by the buffer it touches. Every counter can
+   be split by phase of the run (start-up, messaging, finishing, drain,
+   termination) and over time, and the queues' messages and the memory
+   contention are counted too.
 3. **Two SimX bug fixes** that hang or abort large machines on upstream.
-4. **An actor runtime and six actor applications**: histogram, index gather,
-   PageRank pull, PageRank push, topological sort and random permutation.
-   The runtime has 4 queue shapes, 3 sender granularities and 3 termination
-   methods, chosen at compile time.
+4. **An actor runtime and nine actor applications**: histogram, index gather,
+   PageRank pull, PageRank push, topological sort, random permutation,
+   transpose matrix, permute matrix and breadth-first search. The runtime has
+   4 queue topologies, 3 sender granularities and 3 termination methods
+   (36 designs), chosen at compile time.
+5. **The study's scripts** (`ispass/`): building every design, running the
+   sweeps, the extra experiments and the analysis.
 
 Everything is off by default except in the `base_*` profiles, so upstream
 behaviour is unchanged unless you opt in. The RTL is untouched and has not
@@ -47,13 +54,13 @@ so every actor run has a reference on the same machine.
 
 ## Applications
 
-Two applications for each communication motif:
+Three applications for each communication motif:
 
 | Motif | Applications | Messages |
 |---|---|---|
-| Move updates to data (fire-and-forget) | histogram (`fgc_hs`), PageRank push (`fgc_ps`) | one-way; the owner applies the update |
-| Move fetches to data (active fetch) | index gather (`fgc_ig`), PageRank pull (`fgc_pl`) | request and response; the owner's state is unchanged |
-| Move continuations to data (stateful expansion) | random permutation (`fgc_rp`), topological sort (`fgc_ts`) | a message changes the owner's state, which produces more messages |
+| Move updates to data (fire-and-forget) | histogram (`fgc_hs`), PageRank push (`fgc_ps`), transpose matrix (`fgc_tm`) | one-way; the owner applies the update |
+| Move fetches to data (active fetch) | index gather (`fgc_ig`), PageRank pull (`fgc_pl`), permute matrix (`fgc_pm`) | request and response; the owner's state is unchanged |
+| Move continuations to data (stateful expansion) | random permutation (`fgc_rp`), topological sort (`fgc_ts`), breadth-first search (`fgc_bf`) | a message changes the owner's state, which produces more messages |
 
 Each application checks its result on the host and has a non-actor version
 (`-c0`). Options and sizes are in
@@ -61,12 +68,19 @@ Each application checks its result on the host and has a non-actor version
 
 ## Base machines
 
-| Profile | Cores x warps x threads |
-|---|---|
-| `base_1c` | 1 x 4 x 4 |
-| `base_4c` | 4 x 4 x 16 |
-| `base_16c` | 16 x 4 x 16 |
-| `base_16c32t` | 16 x 16 x 32 |
+| Profile | Cores x warps x threads | Actors | In the study |
+|---|---|---|---|
+| `base_1c` | 1 x 4 x 4 | 16 | main |
+| `base_1c16t` | 1 x 4 x 16 | 64 | main |
+| `base_4c` | 4 x 4 x 16 | 256 | main |
+| `base_4c4t` | 4 x 4 x 4 | 64 | sensitivity |
+| `base_1c16w4t` | 1 x 16 x 4 | 64 | sensitivity |
+| `base_1c16w16t` | 1 x 16 x 16 | 256 | sensitivity |
+| `base_4c16w4t` | 4 x 16 x 4 | 256 | sensitivity |
+| `base_16c` | 16 x 4 x 16 | 1024 | no |
+| `base_16c32t` | 16 x 16 x 32 | 8192 | no |
+
+The study builds every machine for rv64 (`--xlen=64`).
 
 Each profile uses the stock `VX_config.toml` core, caches and memory, plus:
 
@@ -93,9 +107,10 @@ building several trees in parallel.
 | `sim/simx/mem/memory.cpp`, `mem/cache.cpp` | the two bug fixes |
 | `profiles/base_*.json` | the base machines |
 | `tests/regression/fgc_common/` | actor runtime (`fgc_actor.h`), host helpers, graph generator, `fgc_map.py`, README |
-| `tests/regression/fgc_{hs,ig,pl,ps,ts,rp}` | the six applications |
+| `tests/regression/fgc_{hs,ig,pl,ps,ts,rp,tm,pm,bf}` | the nine applications |
 | `tests/regression/simt_div` | divergence patterns (see below) |
 | `tests/regression/fgc_pcmap`, `fgc_memmap` | known-answer tests for the counters |
+| `ispass/` | the study's scripts (see [The study's scripts](#the-studys-scripts)) |
 
 ## Counters
 
@@ -157,6 +172,27 @@ The runtime is already tagged (`claim`, `publish`, `recv`, `process`, `term`,
 `-gline-tables-only -gdwarf-4`, which adds line tables and leaves the code
 unchanged.
 
+**Phases, timeline, messages and contention.** These need a few more
+variables. `ispass/tools/fgc_phase_run.sh` sets all of them; the comment at the
+top of `sim/simx/fgc_stats.h` has the details.
+
+| Variable | What it adds |
+|---|---|
+| `VORTEX_FGC_PHASES="t1 t2 t3 t4"` | every counter split into start-up, messaging, finishing, drain and termination (`phases`, `phase_bounds`), plus a bank for host work outside launches |
+| `VORTEX_FGC_EVENTS=<file>` | the cycle of every issue of the listed PCs (`events`), e.g. each actor's `done` |
+| `VORTEX_FGC_TIMELINE=<cycles>` | per window: warp-cycles by PC group and state, and requests by buffer at each memory level (`timeline`) |
+| `VORTEX_FGC_PCGROUPS=<file>` | the PC groups of the timeline (e.g. one per runtime step) |
+| `VORTEX_FGC_MSGSAMPLE=<n>` | messages published and released per phase and window (`msgs`), and for 1 in `n` slot lines (default 16) the cycle of each publish and release (`msg_samples`), giving the time a message waits in its queue |
+
+Each cache also reports, per phase, cycles held on a full MSHR and requests
+that lost a bank port (`stalls`), and the memory reports cycles waiting for a
+DRAM channel. Atomics are counted per cache line at every level
+(`amo_lines`), to find hot lines.
+
+The phase boundaries come from a first run (`ispass/tools/fgc_phase.py
+bounds`); SimX is deterministic, so the second run repeats the first cycle for
+cycle, and `fgc_phase_run.sh` checks that it does.
+
 ## Starting points
 
 **Branch divergence.**
@@ -213,7 +249,22 @@ Both bugs reproduce on unmodified upstream `ccf811e11`.
 
 ## Validation
 
-All runs below were built from this branch, and all pass.
+**This version (the 9-application study).**
+
+- Built from this branch: `base_1c` and `base_4c` (rv64), and all 9
+  applications x 36 designs on `base_1c` (333 kernels, no failures).
+- With the default load address, every kernel checked is byte-identical to
+  the one the sweep ran (one design of each of the 9 applications), and a
+  branch run gives the sweep's cycles exactly.
+- At the smallest input, the 151 runs completed on `base_1c` (histogram,
+  index gather, PageRank pull and push, random permutation) all pass their
+  host check.
+- The sweep itself checks every run on the host, and runs each one twice
+  (`fgc_phase_run.sh`), the second time with the phase and timeline
+  counters; the two must give the same cycles.
+
+**The first version (6 applications, 11-24).** All runs below were built from
+this branch, and all pass.
 
 - **Applications.** On every base machine (rv32, plus `base_16c` on rv64),
   the six applications run in the default runtime configuration, both the
@@ -248,6 +299,15 @@ All runs below were built from this branch, and all pass.
     `recv`, waiting on those reads. At 16 x 16 x 32, even the smallest inputs
     take 25M to 40M cycles (histogram and PageRank push), against 0.8M with
     the default queue.
+- **Device memory.** On rv64 SimX has 32 GB of device memory (sparse, so
+  only what is touched costs host memory).
+- **Kernel load address.** On rv64 kernels load at 4 GB by default
+  (`STARTUP_ADDR` in `tests/regression/common.mk`), as in the main sweep
+  (1 x 4 x 4, 1 x 4 x 16, 4 x 4 x 16). The four sensitivity machines, and the
+  random permutation SPSC thread-sender runs at the largest size on
+  4 x 4 x 16, were built with `make STARTUP_ADDR=0x200000000` (8 GB), where the
+  heap stays in one range. The address moves data between cache sets, so the
+  same run at the other address differs by up to about 0.6% in cycles.
 - **Some upstream tests need other sizes on big machines.** These are limits
   of the tests' own design, not of the machine or SimX.
   - `ldst_order` and `raw_order` split their buffer into one group per warp.
@@ -258,6 +318,31 @@ All runs below were built from this branch, and all pass.
   - At 16 x 16 x 32, `amo`, `sort` and `diverge` pass at their default sizes
     but take hours to a day. Use `-n2` for `amo` and `-n4` for the other
     two.
+
+## The study's scripts
+
+`ispass/` holds the scripts of the study as they were run. They use the
+absolute paths of the machine they ran on (`/home/mitul/hparch-actor/...`);
+change `V` and `R` at the top of each to your source tree and results folder.
+
+| Path | What |
+|---|---|
+| `ispass/tools/fgc_phase_run.sh` | one run in two passes: pass 1 finds the phase boundaries, pass 2 repeats it with every counter per phase and a timeline of about 500 windows; the two must agree on cycles |
+| `ispass/tools/fgc_phase.py` | the events and PC groups of a kernel (`prep`) and the phase boundaries of a run (`bounds`) |
+| `ispass/tools/fgc_map.py`, `fgc_study.py` | PCs to source steps; one row per run and the report |
+| `ispass/sweep/build1.sh` | builds one design: `<tree> <app> <topology> <sender> <termination>` into `<tree>/tests/regression/s1_<app>_o<T>s<S>e<E>` |
+| `ispass/sweep/one.sh`, `jobs*.txt` | one sweep job (`tree\|app\|design\|label\|options`), and the job lists |
+| `ispass/sweep/sched*.sh`, `watch.sh` | memory-aware launchers and the watcher |
+| `ispass/sweep/newapps/` | build and validation of transpose matrix, permute matrix and BFS |
+| `ispass/xexp/` | the extra experiments (X1 to X5, see its README): termination period, receive batch, stage size, stack size |
+| `ispass/analysis/` | figures and numbers from the collected runs |
+
+**The sweep.** 9 applications x 36 designs x 3 input sizes, on the 3 main
+machines and the 4 sensitivity machines. A design is `o<T>s<S>e<E>`:
+topology T (0 SPSC, 1 MPSC-actor, 2 MPSC-warp, 3 MPSC-CTA), sender S
+(0 thread, 1 warp, 2 CTA) and termination E (0 T0, 1 T1, 2 T2). The sizes
+are in `jobs.txt` and `jobs_new.txt`, for example histogram `-m16`, `-m256`,
+`-m4096` updates per actor with `-l16`.
 
 ## Running many simulations
 

@@ -321,6 +321,7 @@ int ProcessorImpl::run() {
     this->fgc_load_tags();
   }
   this->launch_reset();
+  fgc::clock().in_launch = true;
   kmu_->start();
   this->forward_delegated_launch();
 
@@ -355,6 +356,8 @@ int ProcessorImpl::run() {
     done = (!any_running || faulted) && SimPlatform::instance().idle();
     perf_mem_latency_ += perf_mem_pending_reads_;
   } while (!done);
+  fgc::clock().in_launch = false;
+  fgc_end_ = SimPlatform::instance().cycles();
 
   ++fgc_runs_;
   if (fgc::out_path()) {
@@ -385,10 +388,12 @@ void ProcessorImpl::fgc_load_tags() {
   }
 }
 
+static void fgc_flow(std::ostream& os, const fgc::Flow& f) {
+  os << "[" << f.rd << ", " << f.wr << ", " << f.wr_bytes << ", " << f.amo << "]";
+}
+
 static void fgc_dump_mem(std::ostream& os, const char* level, const fgc::MemStats& m) {
-  auto flow = [&](const fgc::Flow& f) {
-    os << "[" << f.rd << ", " << f.wr << ", " << f.wr_bytes << ", " << f.amo << "]";
-  };
+  auto flow = [&](const fgc::Flow& f) { fgc_flow(os, f); };
   os << ",\n \"" << level << "\": {\"by_tag\": {";
   for (size_t t = 0; t < m.by_tag.size(); ++t) {
     os << (t ? ", " : "") << "\"" << fgc::tags().at(t).name << "\": {\"in\": ";
@@ -410,8 +415,38 @@ static void fgc_dump_mem(std::ostream& os, const char* level, const fgc::MemStat
   os << "}}";
 }
 
+static void fgc_dump_pcs(std::ostream& os, const fgc::PcMap& pcs) {
+  os << "{";
+  bool first = true;
+  for (auto& [pc, s] : pcs) {
+    os << (first ? "" : ", ") << "\"0x" << std::hex << pc << std::dec << "\": ["
+       << s.issue << ", " << s.lanes << ", " << s.scrb << ", " << s.head << ", "
+       << s.fetch << ", " << s.wait << ", " << s.idle << ", " << s.commits << ", " << s.latency << ", "
+       << s.disp << ", " << (s.issue ? int64_t(s.first) : -1) << ", " << (s.issue ? int64_t(s.last) : -1) << "]";
+    first = false;
+  }
+  os << "}";
+}
+
+// every bank of one core's per-PC rows together
+static fgc::PcMap fgc_pcs_total(const fgc::PcBanks& banks) {
+  fgc::PcMap t;
+  for (auto& b : banks) {
+    for (auto& [pc, s] : b) {
+      auto& d = t[pc];
+      d.issue += s.issue; d.lanes += s.lanes; d.scrb += s.scrb; d.head += s.head;
+      d.fetch += s.fetch; d.wait += s.wait; d.idle += s.idle; d.commits += s.commits;
+      d.latency += s.latency; d.disp += s.disp;
+      d.first = std::min(d.first, s.first);
+      d.last = std::max(d.last, s.last);
+    }
+  }
+  return t;
+}
+
 // Writes the counters of every run so far: the core perf counters and the
-// per-PC rows of each core, then each memory level by tag and by PC.
+// per-PC rows of each core, then each memory level by tag and by PC, all
+// phases together; then the same per phase bank, and the timeline.
 void ProcessorImpl::fgc_dump(const char* path) const {
   std::ofstream os(path);
   if (!os) {
@@ -427,7 +462,7 @@ void ProcessorImpl::fgc_dump(const char* path) const {
      << ", \"mem\": {\"reads\": " << perf_mem_reads_
      << ", \"writes\": " << perf_mem_writes_
      << ", \"latency\": " << perf_mem_latency_ << "}"
-     << ", \"pc_fields\": [\"issue\", \"lanes\", \"scrb\", \"head\", \"fetch\", \"wait\", \"idle\", \"commits\", \"latency\", \"disp\"]"
+     << ", \"pc_fields\": [\"issue\", \"lanes\", \"scrb\", \"head\", \"fetch\", \"wait\", \"idle\", \"commits\", \"latency\", \"disp\", \"first\", \"last\"]"
      << ", \"cores\": [";
   for (uint32_t c = 0; c < num_cores; ++c) {
     auto* core = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster);
@@ -444,41 +479,212 @@ void ProcessorImpl::fgc_dump(const char* path) const {
     FGC_OUT(ifetches); FGC_OUT(loads); FGC_OUT(stores);
     FGC_OUT(ifetch_latency); FGC_OUT(load_latency);
   #undef FGC_OUT
-    os << ", \"pcs\": {";
-    bool first = true;
-    for (auto& [pc, s] : core->fgc_pcs()) {
-      os << (first ? "" : ", ") << "\"0x" << std::hex << pc << std::dec << "\": ["
-         << s.issue << ", " << s.lanes << ", " << s.scrb << ", " << s.head << ", "
-         << s.fetch << ", " << s.wait << ", " << s.idle << ", " << s.commits << ", " << s.latency << ", "
-         << s.disp << "]";
-      first = false;
+    os << ", \"warps\": [";
+    for (int b = 0; b < fgc::NUM_BANKS; ++b) {
+      os << (b ? ", " : "") << "[";
+      auto& ws = core->fgc_warps()[b];
+      for (size_t w = 0; w < ws.size(); ++w) {
+        os << (w ? ", " : "") << "[";
+        for (int i = 0; i < fgc::TL_NUM; ++i) {
+          os << (i ? ", " : "") << ws[w][i];
+        }
+        os << "]";
+      }
+      os << "]";
     }
-    os << "}}";
+    os << "], \"msgs\": [";
+    for (int b = 0; b < fgc::NUM_BANKS; ++b) {
+      auto& m = core->fgc_msgs().bank[b];
+      os << (b ? ", " : "") << "[" << m[0] << ", " << m[1] << "]";
+    }
+    os << "], \"pcs\": ";
+    fgc_dump_pcs(os, fgc_pcs_total(core->fgc_pcs()));
+    os << "}";
   }
   os << "]";
   // memory levels: L1 data caches (all sockets), L2 (all clusters), L3, DRAM
-  fgc::MemStats l1, l2;
+  Cache::PerfStats l1p, l2p;
   std::vector<const Socket*> seen;
   for (uint32_t c = 0; c < num_cores; ++c) {
     auto* socket = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster)->socket();
     if (std::find(seen.begin(), seen.end(), socket) == seen.end()) {
       seen.push_back(socket);
-      l1 += socket->perf_stats().dcache.fgc;
+      l1p += socket->perf_stats().dcache;
     }
   }
   for (auto& cluster : clusters_) {
-    l2 += cluster->perf_stats().l2cache.fgc;
+    l2p += cluster->perf_stats().l2cache;
   }
+  auto l3p = l3cache_->perf_stats();
+  auto& l1 = l1p.fgc;
+  auto& l2 = l2p.fgc;
   os << ",\n \"tags\": [";
   for (size_t t = 0; t < fgc::tags().size(); ++t) {
     auto& tag = fgc::tags().at(t);
     os << (t ? ", " : "") << "{\"name\": \"" << tag.name << "\", \"base\": " << tag.base << ", \"size\": " << tag.size << "}";
   }
   os << "], \"flow_fields\": [\"rd\", \"wr\", \"wr_bytes\", \"amo\"]";
-  fgc_dump_mem(os, "l1", l1);
-  fgc_dump_mem(os, "l2", l2);
-  fgc_dump_mem(os, "l3", l3cache_->perf_stats().fgc);
-  fgc_dump_mem(os, "dram", memsim_->perf_stats().fgc);
+  auto& l3 = l3p.fgc;
+  auto dram = memsim_->perf_stats().fgc;
+  // the caches' own totals, then contention per phase bank and hot atomic lines
+  os << ",\n \"cache_fields\": [\"reads\", \"writes\", \"read_misses\", \"write_misses\", \"evictions\", \"bank_stalls\", \"mshr_stalls\", \"mem_latency\"], \"cache\": {";
+  auto cache_perf = [&](const char* level, const Cache::PerfStats& p, bool first) {
+    os << (first ? "" : ", ") << "\"" << level << "\": [" << p.reads << ", " << p.writes << ", " << p.read_misses << ", "
+       << p.write_misses << ", " << p.evictions << ", " << p.bank_stalls << ", " << p.mshr_stalls << ", " << p.mem_latency << "]";
+  };
+  cache_perf("l1", l1p, true);
+  cache_perf("l2", l2p, false);
+  cache_perf("l3", l3p, false);
+  os << ", \"dram_bank_stalls\": " << memsim_->perf_stats().bank_stalls << "}";
+  os << ",\n \"stall_fields\": [\"mshr\", \"bank\", \"dram\"], \"stalls\": {";
+  auto stalls = [&](const char* level, const fgc::MemBanks& m, bool first) {
+    os << (first ? "" : ", ") << "\"" << level << "\": [";
+    for (int b = 0; b < fgc::NUM_BANKS; ++b) {
+      os << (b ? ", " : "") << "[";
+      for (int i = 0; i < fgc::NUM_STALLS; ++i) {
+        os << (i ? ", " : "") << m.stalls[b][i];
+      }
+      os << "]";
+    }
+    os << "]";
+  };
+  stalls("l1", l1, true);
+  stalls("l2", l2, false);
+  stalls("l3", l3, false);
+  stalls("dram", dram, false);
+  os << "},\n \"amo_lines\": {";
+  auto amo_lines = [&](const char* level, const fgc::MemBanks& m, bool first) {
+    std::vector<std::pair<uint64_t, uint64_t>> v(m.amo_lines.begin(), m.amo_lines.end());
+    std::sort(v.begin(), v.end(), [](auto& x, auto& y) { return x.second != y.second ? x.second > y.second : x.first < y.first; });
+    if (v.size() > 64) {
+      v.resize(64);
+    }
+    os << (first ? "" : ", ") << "\"" << level << "\": [";
+    for (size_t i = 0; i < v.size(); ++i) {
+      os << (i ? ", " : "") << "[" << (v[i].first << 6) << ", " << v[i].second << "]";
+    }
+    os << "]";
+  };
+  amo_lines("l1", l1, true);
+  amo_lines("l2", l2, false);
+  amo_lines("l3", l3, false);
+  amo_lines("dram", dram, false);
+  os << "}";
+  // sampled message stores of every core: kind (3 publish, 4 release), address, cycle
+  os << ",\n \"msg_samples\": [";
+  {
+    bool first = true;
+    for (uint32_t c = 0; c < num_cores; ++c) {
+      auto* core = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster);
+      for (auto& e : core->fgc_msgs().sample) {
+        os << (first ? "" : ", ") << "[" << e[0] << ", " << e[1] << ", " << e[2] << "]";
+        first = false;
+      }
+    }
+  }
+  os << "]";
+  fgc_dump_mem(os, "l1", l1.total());
+  fgc_dump_mem(os, "l2", l2.total());
+  fgc_dump_mem(os, "l3", l3.total());
+  fgc_dump_mem(os, "dram", dram.total());
+  // per phase bank
+  auto& clk = fgc::clock();
+  os << ",\n \"phase_names\": [\"start\", \"msg\", \"finish\", \"drain\", \"term\", \"host\"]"
+     << ", \"phase_bounds\": [";
+  for (size_t i = 0; i < clk.bounds.size(); ++i) {
+    os << (i ? ", " : "") << clk.bounds[i];
+  }
+  os << "], \"launch_end\": " << fgc_end_
+     << ",\n \"events\": [";
+  for (uint32_t c = 0; c < num_cores; ++c) {
+    auto* core = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster);
+    os << (c ? ", " : "") << "[";
+    bool first = true;
+    for (auto& [kind, cyc] : core->fgc_events()) {
+      os << (first ? "" : ", ") << "[" << kind << ", " << cyc << "]";
+      first = false;
+    }
+    os << "]";
+  }
+  os << "]"
+     << ",\n \"phases\": [";
+  for (int b = 0; b < fgc::NUM_BANKS; ++b) {
+    os << (b ? "," : "") << "\n {\"cores\": [";
+    for (uint32_t c = 0; c < num_cores; ++c) {
+      auto* core = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster);
+      os << (c ? ", " : "");
+      fgc_dump_pcs(os, core->fgc_pcs()[b]);
+    }
+    os << "]";
+    fgc_dump_mem(os, "l1", l1.bank[b]);
+    fgc_dump_mem(os, "l2", l2.bank[b]);
+    fgc_dump_mem(os, "l3", l3.bank[b]);
+    fgc_dump_mem(os, "dram", dram.bank[b]);
+    os << "}";
+  }
+  os << "]";
+  // timeline: warp-cycles by group x state summed over the cores, requests
+  // arriving at each level by tag
+  if (clk.window != 0) {
+    os << ",\n \"timeline\": {\"window\": " << clk.window << ", \"groups\": " << clk.num_groups
+       << ", \"states\": [\"issue\", \"scrb\", \"head\", \"fetch\", \"wait\", \"idle\"], \"warps\": [";
+    fgc::TlCore sum;
+    for (uint32_t c = 0; c < num_cores; ++c) {
+      auto& t = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster)->fgc_timeline();
+      if (sum.size() < t.size()) {
+        sum.resize(t.size());
+      }
+      for (size_t w = 0; w < t.size(); ++w) {
+        sum[w].resize(clk.num_groups * fgc::TL_NUM);
+        for (size_t i = 0; i < t[w].size(); ++i) {
+          sum[w][i] += t[w][i];
+        }
+      }
+    }
+    for (size_t w = 0; w < sum.size(); ++w) {
+      os << (w ? ", " : "") << "[";
+      for (size_t i = 0; i < sum[w].size(); ++i) {
+        os << (i ? ", " : "") << sum[w][i];
+      }
+      os << "]";
+    }
+    os << "]";
+    auto mem_tl = [&](const char* level, const fgc::MemBanks& m) {
+      os << ",\n  \"" << level << "\": [";
+      for (size_t w = 0; w < m.tl.size(); ++w) {
+        os << (w ? ", " : "") << "[";
+        for (size_t t = 0; t < m.tl[w].size(); ++t) {
+          os << (t ? ", " : "");
+          fgc_flow(os, m.tl[w][t]);
+        }
+        os << "]";
+      }
+      os << "]";
+    };
+    os << ",\n  \"msgs\": [";
+    {
+      std::vector<std::array<uint64_t, 2>> msum;
+      for (uint32_t c = 0; c < num_cores; ++c) {
+        auto& t = clusters_.at(c / cores_per_cluster)->get_core(c % cores_per_cluster)->fgc_msgs().tl;
+        if (msum.size() < t.size()) {
+          msum.resize(t.size());
+        }
+        for (size_t w = 0; w < t.size(); ++w) {
+          msum[w][0] += t[w][0];
+          msum[w][1] += t[w][1];
+        }
+      }
+      for (size_t w = 0; w < msum.size(); ++w) {
+        os << (w ? ", " : "") << "[" << msum[w][0] << ", " << msum[w][1] << "]";
+      }
+    }
+    os << "]";
+    mem_tl("l1", l1);
+    mem_tl("l2", l2);
+    mem_tl("l3", l3);
+    mem_tl("dram", dram);
+    os << "}";
+  }
   os << "}\n";
 }
 

@@ -809,7 +809,7 @@ public:
         operand->Output.pop();
       } else {
         if (fgc_on_) {
-          ++fgc_pcs_[trace->PC].disp;
+          ++fgc_pcs_[fgc::bank()][trace->PC].disp;
         }
         switch (trace->fu_type) {
         case FUType::ALU: ++perf_stats_.alu_stalls; break;
@@ -940,7 +940,15 @@ public:
           if (fgc_on_) {
             fgc_state_.at(wid) = fgc::ST_ISSUE;
             fgc_pc_.at(wid) = uop_trace->PC;
-            fgc_pcs_[uop_trace->PC].lanes += uop_trace->tmask.count();
+            auto& ps = fgc_pcs_[fgc::bank()][uop_trace->PC];
+            ps.lanes += uop_trace->tmask.count();
+            uint64_t now = SimPlatform::instance().cycles();
+            ps.first = std::min(ps.first, now);
+            ps.last = std::max(ps.last, now);
+            uint32_t ev = fgc::event_of(uop_trace->PC);
+            if (ev != 0 && ev < fgc::EV_PUBLISH) {
+              fgc_events_.emplace_back(ev, now);
+            }
           }
           // capture register operands at issue (Operands owns regfile)
           operands_.at(iw)->fetch_operands(uop_trace);
@@ -1263,7 +1271,7 @@ public:
       // track committed instructions
       perf_stats_.instrs += 1;
       if (fgc_on_) {
-        auto& ps = fgc_pcs_[trace->PC];
+        auto& ps = fgc_pcs_[fgc::bank()][trace->PC];
         ++ps.commits;
         ps.latency += SimPlatform::instance().cycles() - trace->issue_time;
       }
@@ -1344,31 +1352,78 @@ public:
     return perf_stats_;
   }
 
-  const fgc::PcMap& fgc_pcs() const {
+  const fgc::PcBanks& fgc_pcs() const {
     return fgc_pcs_;
+  }
+
+  const fgc::TlCore& fgc_timeline() const {
+    return fgc_tl_;
+  }
+
+  const fgc::WarpBanks& fgc_warps() const {
+    return fgc_warps_;
+  }
+
+  const fgc::MsgStats& fgc_msgs() const {
+    return std::static_pointer_cast<LsuUnit>(func_units_.at((int)FUType::LSU))->fgc_msgs();
+  }
+
+  const fgc::EventLog& fgc_events() const {
+    return fgc_events_;
   }
 
   // Charges this cycle of every active warp to one PC and state
   // (see fgc_stats.h).
   void fgc_charge() {
+    uint32_t bank = fgc::bank();
+    auto& pcs = fgc_pcs_[bank];
+    auto& warps = fgc_warps_[bank];
+    warps.resize(VX_CFG_NUM_WARPS);
+    int64_t win = fgc::window();
+    std::vector<uint64_t>* tl = nullptr;
+    if (win >= 0) {
+      if (fgc_tl_.size() <= size_t(win)) {
+        fgc_tl_.resize(win + 1);
+      }
+      tl = &fgc_tl_[win];
+      tl->resize(fgc::clock().num_groups * fgc::TL_NUM);
+    }
     for (uint32_t w = 0; w < VX_CFG_NUM_WARPS; ++w) {
       auto state = fgc_state_.at(w);
       fgc_state_.at(w) = fgc::ST_NONE;
       if (!scheduler_->active_warps().test(w)) {
         continue;
       }
+      uint64_t pc;
+      fgc::TlState st;
       if (state == fgc::ST_ISSUE) {
-        ++fgc_pcs_[fgc_pc_.at(w)].issue;
+        pc = fgc_pc_.at(w);
+        ++pcs[pc].issue;
+        st = fgc::TL_ISSUE;
       } else if (state == fgc::ST_SCRB) {
-        ++fgc_pcs_[fgc_pc_.at(w)].scrb;
+        pc = fgc_pc_.at(w);
+        ++pcs[pc].scrb;
+        st = fgc::TL_SCRB;
       } else if (!ibuffers_.at(w)->empty()) {
-        ++fgc_pcs_[ibuffers_.at(w)->peek()->PC].head;
+        pc = ibuffers_.at(w)->peek()->PC;
+        ++pcs[pc].head;
+        st = fgc::TL_HEAD;
       } else if (fgc_fetching_.at(w)) {
-        ++fgc_pcs_[fgc_last_pc_.at(w)].fetch;
+        pc = fgc_last_pc_.at(w);
+        ++pcs[pc].fetch;
+        st = fgc::TL_FETCH;
       } else if (fgc_held_.at(w) && scheduler_->stalled_warps().test(w)) {
-        ++fgc_pcs_[fgc_last_pc_.at(w)].wait;
+        pc = fgc_last_pc_.at(w);
+        ++pcs[pc].wait;
+        st = fgc::TL_WAIT;
       } else {
-        ++fgc_pcs_[scheduler_->warp(w).PC].idle;
+        pc = scheduler_->warp(w).PC;
+        ++pcs[pc].idle;
+        st = fgc::TL_IDLE;
+      }
+      ++warps[w][st];
+      if (tl) {
+        ++(*tl)[fgc::group_of(pc) * fgc::TL_NUM + st];
       }
     }
   }
@@ -1498,7 +1553,10 @@ private:
   mutable PerfStats perf_stats_;
 
   bool                      fgc_on_;
-  fgc::PcMap                fgc_pcs_;
+  fgc::PcBanks              fgc_pcs_;     // per phase bank
+  fgc::TlCore               fgc_tl_;      // per timeline window
+  fgc::EventLog             fgc_events_;
+  fgc::WarpBanks            fgc_warps_;   // per phase bank, per warp
   std::vector<fgc::State>   fgc_state_;   // [wid] what the warp did at issue this cycle
   std::vector<Word>         fgc_pc_;      // [wid] the PC of that state
   std::vector<Word>         fgc_last_pc_; // [wid] the PC fetched last
@@ -1694,8 +1752,24 @@ const Core::PerfStats& Core::perf_stats() const {
   return impl_->perf_stats();
 }
 
-const fgc::PcMap& Core::fgc_pcs() const {
+const fgc::PcBanks& Core::fgc_pcs() const {
   return impl_->fgc_pcs();
+}
+
+const fgc::TlCore& Core::fgc_timeline() const {
+  return impl_->fgc_timeline();
+}
+
+const fgc::EventLog& Core::fgc_events() const {
+  return impl_->fgc_events();
+}
+
+const fgc::WarpBanks& Core::fgc_warps() const {
+  return impl_->fgc_warps();
+}
+
+const fgc::MsgStats& Core::fgc_msgs() const {
+  return impl_->fgc_msgs();
 }
 
 int Core::get_exitcode() const {
