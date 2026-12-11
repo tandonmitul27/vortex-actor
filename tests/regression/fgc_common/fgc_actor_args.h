@@ -40,6 +40,31 @@
 #define FGC_TERM FGC_TERM_T1
 #endif
 
+// Actor granularity. By default one actor is one lane. With FGC_LG_LANES = g
+// an actor is 1 << g lanes: its lanes' data and one queue (32 slots per lane),
+// and any of its lanes runs any of its messages, so handlers that update a
+// shared element use atomics. With FGC_LG_APL = a a lane runs 1 << a actors in
+// turn, each with its own queue. Only for MPSC-actor, thread senders and T1.
+#ifndef FGC_LG_LANES
+#define FGC_LG_LANES 0
+#endif
+#ifndef FGC_LG_APL
+#define FGC_LG_APL 0
+#endif
+
+// Role split: an actor is two lanes, one running its main body (sending),
+// the other its handlers (receiving), placed in one warp, in two warps of a
+// core, or on two cores. One bit of the lane's index picks the role: the top
+// bit of its thread, warp or core index; the other bits name the actor. Only
+// for MPSC-actor, thread senders and T1, and not with the two knobs above.
+#define FGC_ROLE_NONE   0
+#define FGC_ROLE_THREAD 1
+#define FGC_ROLE_WARP   2
+#define FGC_ROLE_CORE   3
+#ifndef FGC_ROLE
+#define FGC_ROLE FGC_ROLE_NONE
+#endif
+
 // Messages a receiver group (MPSC-warp, MPSC-CTA) takes off its queue per
 // batch at most: the staging in local memory does not grow with the CTA.
 #ifndef FGC_STAGE
@@ -114,7 +139,7 @@ struct alignas(8) SlotOf<T, false> {
 };
 
 template <typename T>
-using Slot = SlotOf<T, FGC_TOPO == FGC_TOPO_MPSC_WARP || FGC_TOPO == FGC_TOPO_MPSC_CTA>;
+using Slot = SlotOf<T, FGC_TOPO == FGC_TOPO_MPSC_WARP || FGC_TOPO == FGC_TOPO_MPSC_CTA || FGC_LG_LANES != 0>;
 
 // One staged message of a group receive: taken off the ring by any member of
 // the group, then handed to its owner through a list in local memory.

@@ -4,6 +4,18 @@
 #include <stdint.h>
 #include "../fgc_common/fgc_actor_args.h"
 
+// FGC_KEYS = 1 (skew study): draws come from a host array instead of the hash
+#ifndef FGC_KEYS
+#define FGC_KEYS 0
+#endif
+#if FGC_KEYS
+#define FGC_KEY(a, i, range) keys[i]
+#define FGC_KEYS_INIT , keys
+#else
+#define FGC_KEY(a, i, range) hash_key(a, i, range)
+#define FGC_KEYS_INIT
+#endif
+
 // Index gather (HClib ig_selector): every actor reads M random entries of a
 // table of N x L entries; entry g belongs to actor g >> lg. A REQUEST carries
 // the asker's output index and the owner's local index; the owner's handler
@@ -27,7 +39,10 @@ typedef struct {
   uint32_t num_msgs;     // M requests per actor
   uint64_t table_addr;   // uint32_t[N * L]
   uint64_t tgt_addr;     // uint32_t[N * M]: actor a's results at a * M
-  uint64_t time_addr;    // uint64_t[cores][2]: each core's start and end cycle
+  uint64_t time_addr;
+#if FGC_KEYS
+  uint64_t keys_addr;    // uint32_t[N * M]: draw i of actor a at a * M + i (skew study)
+#endif    // uint64_t[cores][2]: each core's start and end cycle
   fgc_rt_args_t rt;
 } kernel_arg_t;
 

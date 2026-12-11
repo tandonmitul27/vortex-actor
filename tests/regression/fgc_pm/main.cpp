@@ -3,6 +3,7 @@
 #include "../fgc_common/fgc_host.h"
 #include "../fgc_common/fgc_graph.h"
 #include "common.h"
+#include "../fgc_common/fgc_skew.h"
 #include <algorithm>
 #include <numeric>
 #include <random>
@@ -17,6 +18,7 @@ double      nz_per_row  = 8;
 uint32_t    ring_slots  = 32;
 uint32_t    recv_batch  = 8;
 uint32_t    term_period = 16;
+fgc::Rmat   rmat;  // skew study: -g a:b:c = R-MAT input with the same expected nonzeros (default Erdos-Renyi)
 const fgc::RtConfig rtcfg;
 
 bool pow2(uint32_t x) { return x != 0 && (x & (x - 1)) == 0; }
@@ -29,7 +31,7 @@ uint32_t log2u(uint32_t x) {
 
 void parse_args(int argc, char** argv) {
     int c;
-    while ((c = getopt(argc, argv, "c:l:z:q:r:t:k:h")) != -1) {
+    while ((c = getopt(argc, argv, "c:l:z:q:r:t:k:g:h")) != -1) {
         switch (c) {
             case 'c': config      = std::atoi(optarg); break;
             case 'l': rows        = std::atoi(optarg); break;
@@ -38,6 +40,7 @@ void parse_args(int argc, char** argv) {
             case 'r': recv_batch  = std::atoi(optarg); break;
             case 't': term_period = std::atoi(optarg); break;
             case 'k': kernel_file = optarg;            break;
+            case 'g': rmat        = fgc::parse_rmat(optarg); break;
             default:
                 std::cout << "Usage: [-c config] [-l rows per actor] [-z nonzeros per row]"
                              " [-q ring slots] [-r recv batch] [-t idle passes per termination check]"
@@ -63,7 +66,7 @@ int main(int argc, char** argv) {
 
     const fgc::Machine mach = fgc::query_machine(dev);
     const uint32_t N = mach.actors();
-    const fgc::Csr a = fgc::erdos_renyi_directed(N, rows, nz_per_row, 12345);
+    const fgc::Csr a = fgc::graph_input(N, rows, nz_per_row, 12345, rmat, true);
     const uint32_t n = a.num_rows();
 
     // Bale's two random permutations (rperminv[i] = j: row i goes to row j)

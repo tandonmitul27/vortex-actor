@@ -9,7 +9,7 @@ runtime with HClib bale_actor semantics built on it. It contains:
   root);
 - an actor runtime (`fgc_actor.h`) covering 4 queue topologies, 3 sender
   granularities and 3 termination methods, chosen at compile time;
-- nine actor applications, each with a non-actor reference and a host check;
+- six actor applications, each with a non-actor reference and a host check;
 - `fgc_map.py`, which maps the per-PC counters to steps tagged in the source.
 
 ## 1. Build a machine
@@ -29,16 +29,11 @@ make -s -C sw/runtime/simx DESTDIR=$PWD/sw/runtime
 | Profile | Cores x warps x threads |
 |---|---|
 | `base_1c` | 1 x 4 x 4 |
-| `base_1c16t` | 1 x 4 x 16 |
-| `base_1c16w4t` | 1 x 16 x 4 |
-| `base_1c16w16t` | 1 x 16 x 16 |
 | `base_4c` | 4 x 4 x 16 |
-| `base_4c4t` | 4 x 4 x 4 |
-| `base_4c16w4t` | 4 x 16 x 4 |
 | `base_16c` | 16 x 4 x 16 |
 | `base_16c32t` | 16 x 16 x 32 |
 
-All of them have the L2 on, atomics with compare-and-swap (A + Zacas), the
+All four have the L2 on, atomics with compare-and-swap (A + Zacas), the
 indirect-call split on and a 10M-cycle stall watchdog; each builds for rv32
 and rv64.
 
@@ -103,12 +98,7 @@ configuration):
 | `FGC_TOPO` | 0 SPSC: one queue per (producer, receiver); 1 MPSC-actor: one queue per receiver actor (default); 2 MPSC-warp: one per receiver warp; 3 MPSC-CTA: one per receiver CTA |
 | `FGC_SENDER` | 0 thread: each lane claims its own slot (default); 1 warp: lanes sending to one queue share a claim; 2 CTA: the CTA's lanes share one claim per queue |
 | `FGC_TERM` | 0 T0: a done marker to every actor; 1 T1: global counters (default); 2 T2: counters summed per CTA first |
-| `FGC_STAGE` | messages a receiver group takes off its queue per batch, at most one slot per member (default 256) |
-| `FGC_OUT` | out-slots of a handler's sends (default 8) |
-
-`FGC_STAGE` and `FGC_OUT` are not Makefile variables; pass them with the
-others through `FGC_DEFS`, e.g.
-`make kernel.vxbin FGC_DEFS="-DFGC_TOPO=3 -DFGC_SENDER=0 -DFGC_TERM=1 -DFGC_STAGE=4"`.
+| `FGC_STAGE` | messages a receiver group takes off its queue per batch (default 256) |
 
 Under SPSC the producer is the sender unit (thread, warp or CTA). SPSC and T0
 grow as N^2 and fit only small machines.
@@ -135,9 +125,6 @@ uploads excluded) and checks its result on the host.
 | `fgc_ps` PageRank push | 1, one epoch per iteration | `-l`, `-z`, `-i` |
 | `fgc_ts` topological sort (matching phase) | 1 | `-l` rows per actor, `-z` nonzeros per row |
 | `fgc_rp` random permutation (dart throwing) | THROW, REPLY | `-l` darts per actor |
-| `fgc_tm` transpose matrix | 1, two epochs (count, then place) | `-l` rows per actor, `-z` nonzeros per row |
-| `fgc_pm` permute matrix (column relabeling) | REQUEST, RESPONSE | `-l`, `-z` |
-| `fgc_bf` breadth-first search | 1, one epoch per level | `-l`, `-z` |
 
 ```bash
 cd build_b4c/tests/regression && mkdir hs_cta && cd hs_cta
@@ -153,10 +140,6 @@ LD_LIBRARY_PATH=../../../sw/runtime VORTEX_DRIVER=simx ./fgc_hs -c1 -m16 -l16
   wait, idle). Memory requests carry their PC through L1, L2 and DRAM.
 - `VORTEX_FGC_TAGS=<file>`: the host writes each buffer's name and range
   (`fgc::Buffers::write_tags`), and requests are also split by buffer.
-- `VORTEX_FGC_PHASES`, `VORTEX_FGC_EVENTS`, `VORTEX_FGC_TIMELINE`,
-  `VORTEX_FGC_PCGROUPS` and `VORTEX_FGC_MSGSAMPLE` split the counters by
-  phase and over time and count the queues' messages (see `ISPASS.md` and
-  `sim/simx/fgc_stats.h`); `ispass/tools/fgc_phase_run.sh` sets them all.
 - `fgc_map.py stats.json kernel.elf [--lines] [--cores]` maps PCs to
   `// @step <name>` regions in the source (no markers in the code). A line in
   no step, before a file's first tag or after `// @step end`, takes its

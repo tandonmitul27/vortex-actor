@@ -19,6 +19,10 @@ struct Bfs {
   uint32_t        q2c;
   uint32_t        i;        // next frontier entry
   uint32_t        k;        // next edge of q1[i]
+#if FGC_LG_LANES
+  uint32_t        R;        // vertices per lane
+  uint32_t*       cnt;      // every lane's next-frontier size, added by any lane of its actor
+#endif
 
   void main_step(Rt& rt) {
     // @step main
@@ -41,8 +45,18 @@ struct Bfs {
     // @step end
   }
 
-  void process(Rt&, uint32_t, bf_pkt_t pkt, uint32_t from) {
+  void process([[maybe_unused]] Rt& rt, uint32_t, bf_pkt_t pkt, uint32_t from) {
     // @step handler
+#if FGC_LG_LANES
+    uint32_t v   = pkt.vloc;
+    uint32_t bit = 1u << (v & 31);
+    uint32_t* w  = fgc::part_of(visited, rt, (R + 31) / 32) + (v >> 5);
+    if ((*w & bit) == 0 && (__atomic_fetch_or(w, bit, __ATOMIC_RELAXED) & bit) == 0) {
+      uint32_t i = __atomic_fetch_add(&cnt[rt.target()], 1, __ATOMIC_RELAXED);
+      fgc::part_of(q2, rt, R)[i] = v;
+      fgc::part_of(pred, rt, R)[v] = pkt.vfrom * N + from;
+    }
+#else
     uint32_t v   = pkt.vloc;
     uint32_t bit = 1u << (v & 31);
     if ((visited[v >> 5] & bit) == 0) {
@@ -50,6 +64,7 @@ struct Bfs {
       q2[q2c++] = v;
       pred[v] = pkt.vfrom * N + from;
     }
+#endif
     // @step end
   }
 };
@@ -63,6 +78,11 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
   auto qcnt    = reinterpret_cast<uint32_t*>(arg->qcnt_addr);
   auto level   = reinterpret_cast<uint32_t*>(arg->level_addr);
   uint32_t me  = blockIdx.x * blockDim.x + threadIdx.x;
+#if FGC_ROLE
+  // a role-split actor's two lanes: me becomes the actor, recv my role
+  [[maybe_unused]] const bool recv = fgc::role_recv(&arg->rt, me);
+  me = fgc::role_actor(&arg->rt, me);
+#endif
   uint32_t N   = arg->num_actors;
   uint32_t R   = arg->rows;
   const uint64_t n = (uint64_t)N * R;
@@ -75,12 +95,25 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
   }
 
   const uint32_t* my_off = offsets + (uint64_t)me * R;
-  uint32_t* my_pred = pred + (uint64_t)me * R;
-  uint32_t* my_vis  = visited + (uint64_t)me * ((R + 31) / 32);
+  [[maybe_unused]] uint32_t* my_pred = pred + (uint64_t)me * R;
+  [[maybe_unused]] uint32_t* my_vis  = visited + (uint64_t)me * ((R + 31) / 32);
   uint32_t* q1 = queue + (uint64_t)me * R;
-  uint32_t* q2 = queue + n + (uint64_t)me * R;
+  [[maybe_unused]] uint32_t* q2 = queue + n + (uint64_t)me * R;
   uint32_t  qc = 0;
   // @step init
+#if FGC_ROLE
+  if (arg->root % N == me) {
+    uint32_t r = arg->root / N;
+    // the receiving lane owns pred and visited, the sending lane the frontier
+    if (recv) {
+      my_pred[r] = arg->root;
+      my_vis[r >> 5] |= 1u << (r & 31);
+    } else {
+      q1[0] = r;
+    }
+    qc = 1;
+  }
+#elif !FGC_LG_APL
   if (arg->root % N == me) {
     uint32_t r = arg->root / N;
     my_pred[r] = arg->root;
@@ -88,6 +121,7 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
     q1[0] = r;
     qc = 1;
   }
+#endif
   // @step end
   vortex::gbarrier bar(1, arg->num_cores);
 
@@ -133,16 +167,43 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
       }
     }
   } else {
-    Rt rt(&arg->rt, me);
-    for (uint32_t lvl = 0; lvl < arg->max_levels; ++lvl) {
-      if (lvl != 0) {
-        rt.next_epoch();
+#if FGC_LG_APL
+    constexpr uint32_t K = fgc::Lane<Rt>::K;
+    const uint32_t W = (R + 31) / 32;
+    fgc::Lane<Rt> lane(&arg->rt, me);
+    uint32_t* q1s[K];
+    uint32_t* q2s[K];
+    uint32_t  qcs[K];
+    for (uint32_t j = 0; j < K; ++j) {
+      uint64_t a = ((uint64_t)me << FGC_LG_APL) + j;
+      q1s[j] = queue + a * R;
+      q2s[j] = queue + n + a * R;
+      qcs[j] = 0;
+      if (arg->root % N == a) {
+        uint32_t r = arg->root / N;
+        pred[a * R + r] = arg->root;
+        visited[a * W + (r >> 5)] |= 1u << (r & 31);
+        q1s[j][0] = r;
+        qcs[j] = 1;
       }
-      Bfs app{N, my_off, cols, my_pred, my_vis, q1, qc, q2, 0, 0, UINT32_MAX};
-      rt.run(app);
+    }
+    for (uint32_t lvl = 0; lvl < arg->max_levels; ++lvl) {
+      Bfs app[K];
+      for (uint32_t j = 0; j < K; ++j) {
+        uint64_t a = ((uint64_t)me << FGC_LG_APL) + j;
+        if (lvl != 0) {
+          lane[j].next_epoch();
+        }
+        app[j] = Bfs{N, offsets + a * R, cols, pred + a * R, visited + a * W, q1s[j], qcs[j], q2s[j], 0, 0, UINT32_MAX};
+      }
+      lane.run(app);
       // @step level
-      if (app.q2c != 0) {
-        __atomic_fetch_add(&level[lvl], app.q2c, __ATOMIC_RELAXED);
+      uint32_t found = 0;
+      for (uint32_t j = 0; j < K; ++j) {
+        found += app[j].q2c;
+      }
+      if (found != 0) {
+        __atomic_fetch_add(&level[lvl], found, __ATOMIC_RELAXED);
       }
       vx_fence();
       bar.arrive_and_wait();
@@ -151,11 +212,70 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
       if (sum == 0) {
         break;
       }
+      for (uint32_t j = 0; j < K; ++j) {
+        uint32_t* t = q1s[j];
+        q1s[j] = q2s[j];
+        q2s[j] = t;
+        qcs[j] = app[j].q2c;
+      }
+    }
+#else
+    Rt rt(&arg->rt, me);
+    for (uint32_t lvl = 0; lvl < arg->max_levels; ++lvl) {
+      if (lvl != 0) {
+        rt.next_epoch();
+      }
+#if FGC_LG_LANES
+      uint32_t* cnt = qcnt + (lvl & 1) * N;
+      Bfs app{N, my_off, cols, my_pred, my_vis, q1, qc, q2, 0, 0, UINT32_MAX, R, cnt};
+#else
+      Bfs app{N, my_off, cols, my_pred, my_vis, q1, qc, q2, 0, 0, UINT32_MAX};
+#endif
+      rt.run(app);
+      // @step level
+#if FGC_ROLE
+      // the receiving lane found the next frontier; its sending lane reads the size after the barrier
+      if (recv) {
+        if (app.q2c != 0) {
+          __atomic_fetch_add(&level[lvl], app.q2c, __ATOMIC_RELAXED);
+        }
+        qcnt[(lvl & 1) * N + me] = app.q2c;
+      }
+#elif FGC_LG_LANES
+      // the next frontier's size (cnt's parity is next used two levels on)
+      uint32_t found = fgc::l2_load32(&cnt[me]);
+      cnt[me] = 0;
+      if (found != 0) {
+        __atomic_fetch_add(&level[lvl], found, __ATOMIC_RELAXED);
+      }
+#else
+      if (app.q2c != 0) {
+        __atomic_fetch_add(&level[lvl], app.q2c, __ATOMIC_RELAXED);
+      }
+#endif
+      vx_fence();
+      bar.arrive_and_wait();
+#if FGC_ROLE == FGC_ROLE_CORE
+      // the sending lane reads the frontier its receiving lane wrote on another core
+      vx_fence();
+#endif
+      uint32_t sum = fgc::l2_load32(&level[lvl]);
+      // @step end
+      if (sum == 0) {
+        break;
+      }
       uint32_t* t = q1;
       q1 = q2;
       q2 = t;
+#if FGC_ROLE
+      qc = fgc::l2_load32(&qcnt[(lvl & 1) * N + me]);
+#elif FGC_LG_LANES
+      qc = found;
+#else
       qc = app.q2c;
+#endif
     }
+#endif
   }
 
   vx_fence();

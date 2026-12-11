@@ -35,10 +35,14 @@
 namespace fgc {
 
 // Every hardware thread is an actor: one CTA of warps x threads per core.
+// actors() counts the lanes' data owners: with several actors per lane
+// (FGC_LG_APL) each lane owns that many; with several lanes per actor
+// (FGC_LG_LANES) each lane still owns its own part of its actor's data; a
+// role-split actor (FGC_ROLE) is two lanes.
 struct Machine {
     uint32_t cores, warps, threads;
     uint32_t block() const { return warps * threads; }
-    uint32_t actors() const { return cores * block(); }
+    uint32_t actors() const { return ((cores * block()) << FGC_LG_APL) >> (FGC_ROLE != FGC_ROLE_NONE ? 1 : 0); }
 };
 
 inline Machine query_machine(vx_device_h dev) {
@@ -61,7 +65,13 @@ inline std::string rt_describe(const RtConfig& cfg) {
     static const char* topo[]   = { "spsc", "mpsc_actor", "mpsc_warp", "mpsc_cta" };
     static const char* sender[] = { "thread", "warp", "cta" };
     return std::string("topo=") + topo[cfg.topo] + " sender=" + sender[cfg.sender]
-         + " term=T" + std::to_string(cfg.term);
+         + " term=T" + std::to_string(cfg.term)
+         + (FGC_LG_LANES || FGC_LG_APL
+            ? " lanes_per_actor=" + std::to_string(1u << FGC_LG_LANES)
+              + " actors_per_lane=" + std::to_string(1u << FGC_LG_APL) : std::string())
+         + (FGC_ROLE != FGC_ROLE_NONE
+            ? std::string(" role_split=") + (FGC_ROLE == FGC_ROLE_THREAD ? "thread" : FGC_ROLE == FGC_ROLE_WARP ? "warp" : "core")
+            : std::string());
 }
 
 // Device buffers, zeroed before the launch, and their address tags.
@@ -161,8 +171,18 @@ inline void alloc_runtime(Buffers& b, fgc_rt_args_t* rt, const Machine& m, const
     rt->lg_block    = exact_log2(m.block(), "CTA size");
     const uint32_t lg_prod  = cfg.sender == FGC_SENDER_WARP ? rt->lg_threads
                             : cfg.sender == FGC_SENDER_CTA  ? rt->lg_block : 0;
-    const uint32_t lg_group = cfg.topo == FGC_TOPO_MPSC_WARP ? rt->lg_threads
+    const uint32_t lg_group = FGC_LG_LANES != 0 ? FGC_LG_LANES
+                            : cfg.topo == FGC_TOPO_MPSC_WARP ? rt->lg_threads
                             : cfg.topo == FGC_TOPO_MPSC_CTA  ? rt->lg_block : 0;
+    if (FGC_ROLE != FGC_ROLE_NONE
+     && (FGC_ROLE == FGC_ROLE_THREAD ? m.threads : FGC_ROLE == FGC_ROLE_WARP ? m.warps : m.cores) < 2) {
+        std::fprintf(stderr, "a role split needs two threads, warps or cores to place the two lanes on\n");
+        fgc_fail_exit();
+    }
+    if (FGC_LG_LANES > rt->lg_block) {
+        std::fprintf(stderr, "an actor of %u lanes does not fit a CTA of %u\n", 1u << FGC_LG_LANES, m.block());
+        fgc_fail_exit();
+    }
     const uint64_t queues   = cfg.topo == FGC_TOPO_SPSC ? (uint64_t)N * (N >> lg_prod) : (uint64_t)(N >> lg_group);
     const uint32_t lg_send  = cfg.topo == FGC_TOPO_SPSC ? exact_log2(N >> lg_prod, "senders") : 0;
     const uint32_t lg_queue = (lgcap > lg_send ? lgcap - lg_send : 0) + lg_group;
@@ -193,7 +213,10 @@ inline void alloc_runtime(Buffers& b, fgc_rt_args_t* rt, const Machine& m, const
     rt->lm_term = off;
     if (cfg.term == FGC_TERM_T2) off += 2 * num_mb * 2 * sizeof(uint32_t);
     rt->lm_gbytes = 0;
-    if (lg_group != 0) {
+    if (FGC_LG_LANES != 0) {
+        // a many-lane actor's control word (the round's ready prefix)
+        rt->lm_gbytes = align8(4 * sizeof(uint32_t));
+    } else if (lg_group != 0) {
         const uint32_t G = 1u << lg_group;
         const uint32_t S = std::min<uint32_t>(G, FGC_STAGE);
         rt->lm_gbytes = align8(4 * sizeof(uint32_t) + G * sizeof(uint32_t) + S * sizeof(Staged<T>));

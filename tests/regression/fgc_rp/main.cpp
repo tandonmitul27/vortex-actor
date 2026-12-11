@@ -2,6 +2,7 @@
 // non-actor reference; every dart must sit in exactly one target slot.
 #include "../fgc_common/fgc_host.h"
 #include "common.h"
+#include "../fgc_common/fgc_skew.h"
 #include <algorithm>
 #include <unistd.h>
 
@@ -13,6 +14,7 @@ uint32_t    darts       = 16;
 uint32_t    ring_slots  = 32;
 uint32_t    recv_batch  = 8;
 uint32_t    term_period = 16;
+double      alpha       = 0.0;  // skew study: Zipf exponent of the darts per actor (0 = equal)
 const fgc::RtConfig rtcfg;
 
 bool pow2(uint32_t x) { return x != 0 && (x & (x - 1)) == 0; }
@@ -25,7 +27,7 @@ uint32_t log2u(uint32_t x) {
 
 void parse_args(int argc, char** argv) {
     int c;
-    while ((c = getopt(argc, argv, "c:l:q:r:t:k:h")) != -1) {
+    while ((c = getopt(argc, argv, "c:l:q:r:t:k:a:h")) != -1) {
         switch (c) {
             case 'c': config      = std::atoi(optarg); break;
             case 'l': darts       = std::atoi(optarg); break;
@@ -33,6 +35,7 @@ void parse_args(int argc, char** argv) {
             case 'r': recv_batch  = std::atoi(optarg); break;
             case 't': term_period = std::atoi(optarg); break;
             case 'k': kernel_file = optarg;            break;
+            case 'a': alpha       = std::atof(optarg); break;
             default:
                 std::cout << "Usage: [-c config] [-l darts per actor] [-q THROW ring slots]"
                              " [-r recv batch] [-t idle passes per termination check]"
@@ -60,6 +63,13 @@ int main(int argc, char** argv) {
     const uint32_t N = mach.actors();
     const uint64_t slots = 2ull * N * darts;
 
+    // darts per actor: equal, or Zipf(alpha) with the same total (needs FGC_KEYS)
+    std::vector<uint32_t> my_darts(N, darts);
+    if (alpha > 0) {
+        if (!FGC_KEYS) { std::printf("-a needs a kernel built with FGC_KEYS=1\n"); return 1; }
+        my_darts = fgc::zipf_counts(N, darts, alpha, 777);
+    }
+    const uint32_t max_darts = *std::max_element(my_darts.begin(), my_darts.end());
     int errors = 0;
     {
         fgc::Buffers bufs(dev, q);
@@ -72,8 +82,14 @@ int main(int argc, char** argv) {
         const uint64_t time_size   = (uint64_t)mach.cores * 2 * sizeof(uint64_t);
         vx_buffer_h target_buf = bufs.filled("target", empty.data(), target_size, &arg.target_addr);
         vx_buffer_h time_buf   = bufs.zeroed("time", time_size, &arg.time_addr);
+#if FGC_LG_LANES
+        bufs.zeroed("count", 2 * (uint64_t)N * sizeof(uint32_t), &arg.count_addr);
+#endif
         // the REPLY ring holds every dart an actor can have in flight
-        const uint32_t min_lgcap[NUM_MB] = { 0, log2u(darts) };
+        const uint32_t min_lgcap[NUM_MB] = { 0, log2u(max_darts) };
+#if FGC_KEYS
+        bufs.filled("darts", my_darts.data(), N * sizeof(uint32_t), &arg.darts_addr);
+#endif
         if (config == CFG_ACTOR) {
             fgc::alloc_runtime<rp_pkt_t>(bufs, &arg.rt, mach, rtcfg, NUM_MB, log2u(ring_slots),
                                recv_batch, term_period, 1, min_lgcap);
@@ -113,21 +129,21 @@ int main(int argc, char** argv) {
         std::cout << "KERNEL: cycles=" << cycles << " per_dart="
                   << (double)cycles / ((double)N * darts) << std::endl;
 
-        std::vector<uint8_t> seen((uint64_t)N * darts, 0);
+        std::vector<uint8_t> seen((uint64_t)N * max_darts, 0);
         uint64_t landed = 0;
         for (uint64_t s = 0; s < slots; ++s) {
             uint32_t v = target[s];
             if (v == RP_EMPTY) continue;
             ++landed;
-            if (v >= seen.size() || seen[v]++) {
+            if (v >= seen.size() || v / N >= my_darts[v % N] || seen[v]++) {
                 if (errors < 16) std::printf("*** slot %llu holds %u: out of range or twice\n",
                                              (unsigned long long)s, v);
                 ++errors;
             }
         }
-        if (landed != seen.size()) {
+        if (landed != (uint64_t)N * darts) {
             std::printf("*** %llu darts landed, expected %llu\n",
-                        (unsigned long long)landed, (unsigned long long)seen.size());
+                        (unsigned long long)landed, (unsigned long long)N * darts);
             ++errors;
         }
 

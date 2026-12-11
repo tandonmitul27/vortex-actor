@@ -5,6 +5,7 @@
 // upper triangular.
 #include "../fgc_common/fgc_host.h"
 #include "common.h"
+#include "../fgc_common/fgc_skew.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -20,6 +21,7 @@ double      nz_per_row  = 4;
 uint32_t    ring_slots  = 32;
 uint32_t    recv_batch  = 8;
 uint32_t    term_period = 16;
+fgc::Rmat   rmat;  // skew study: -g a:b:c = R-MAT input with the same expected nonzeros (default Erdos-Renyi)
 const fgc::RtConfig rtcfg;
 
 bool pow2(uint32_t x) { return x != 0 && (x & (x - 1)) == 0; }
@@ -32,7 +34,7 @@ uint32_t log2u(uint32_t x) {
 
 void parse_args(int argc, char** argv) {
     int c;
-    while ((c = getopt(argc, argv, "c:l:z:q:r:t:k:h")) != -1) {
+    while ((c = getopt(argc, argv, "c:l:z:q:r:t:k:g:h")) != -1) {
         switch (c) {
             case 'c': config      = std::atoi(optarg); break;
             case 'l': rows        = std::atoi(optarg); break;
@@ -41,6 +43,7 @@ void parse_args(int argc, char** argv) {
             case 'r': recv_batch  = std::atoi(optarg); break;
             case 't': term_period = std::atoi(optarg); break;
             case 'k': kernel_file = optarg;            break;
+            case 'g': rmat        = fgc::parse_rmat(optarg); break;
             default:
                 std::cout << "Usage: [-c config] [-l rows per actor] [-z nonzeros per row]"
                              " [-q ring slots] [-r recv batch] [-t idle passes per termination check]"
@@ -97,7 +100,7 @@ int main(int argc, char** argv) {
     const uint32_t n = N * rows;
     auto storage = [&](uint32_t g) { return (g % N) * rows + g / N; };
 
-    const auto m = toposort_input(n, nz_per_row, 12345);
+    const auto m = rmat.on() ? fgc::toposort_rmat(n, nz_per_row, 12345, rmat) : toposort_input(n, nz_per_row, 12345);
     std::vector<std::vector<uint32_t>> colrows(n);
     std::vector<uint32_t> rowcnt(n), rowsum(n, 0);
     for (uint32_t r = 0; r < n; ++r) {

@@ -35,9 +35,13 @@ struct PageRankPush {
     // @step end
   }
 
-  void process(Rt&, uint32_t, ps_pkt_t pkt, uint32_t) {
+  void process([[maybe_unused]] Rt& rt, uint32_t, ps_pkt_t pkt, uint32_t) {
     // @step handler
+#if FGC_LG_LANES
+    __atomic_fetch_add(fgc::part_of(acc, rt, R) + pkt.dst, pkt.contrib, __ATOMIC_RELAXED);
+#else
     acc[pkt.dst] += pkt.contrib;
+#endif
     // @step end
   }
 };
@@ -48,6 +52,11 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
   auto rank    = reinterpret_cast<uint32_t*>(arg->rank_addr);
   auto acc     = reinterpret_cast<uint32_t*>(arg->acc_addr);
   uint32_t me  = blockIdx.x * blockDim.x + threadIdx.x;
+#if FGC_ROLE
+  // a role-split actor's two lanes: me becomes the actor, recv my role
+  [[maybe_unused]] const bool recv = fgc::role_recv(&arg->rt, me);
+  me = fgc::role_actor(&arg->rt, me);
+#endif
   uint32_t N   = arg->num_actors;
   uint32_t R   = arg->rows;
   auto time = reinterpret_cast<uint64_t*>(arg->time_addr) + 2 * blockIdx.x;
@@ -88,20 +97,68 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
       // @step end
     }
   } else {
+#if FGC_LG_APL
+    constexpr uint32_t K = fgc::Lane<Rt>::K;
+    fgc::Lane<Rt> lane(&arg->rt, me);
+    for (uint32_t it = 0; it < arg->iters; ++it) {
+      PageRankPush app[K];
+      for (uint32_t j = 0; j < K; ++j) {
+        if (it != 0) {
+          lane[j].next_epoch();
+        }
+        uint64_t a = ((uint64_t)me << FGC_LG_APL) + j;
+        app[j] = PageRankPush{N, R, offsets + a * R, cols, rank + a * R, acc + a * R, 0, offsets[a * R]};
+      }
+      lane.run(app);
+      // @step update
+      for (uint64_t y = (uint64_t)me * K * R; y < ((uint64_t)me + 1) * K * R; ++y) {
+        rank[y] = ps_update(acc[y]);
+        acc[y]  = 0;
+      }
+      // @step end
+    }
+#else
     Rt rt(&arg->rt, me);
+#if FGC_ROLE
+    vortex::gbarrier bar(1, arg->num_cores);
+#endif
     for (uint32_t it = 0; it < arg->iters; ++it) {
       if (it != 0) {
         rt.next_epoch();
       }
       PageRankPush app{N, R, my_off, cols, my_rank, my_acc, 0, my_off[0]};
       rt.run(app);
+#if FGC_ROLE
+      // @step update
+      // the receiving lane added into acc; its sending lane reads rank next
+      if (recv) {
+        for (uint32_t y = 0; y < R; ++y) {
+          my_rank[y] = ps_update(my_acc[y]);
+          my_acc[y]  = 0;
+        }
+      }
+      // @step end
+      fgc::pair_sync(bar);
+#else
       // @step update
       for (uint32_t y = 0; y < R; ++y) {
+#if FGC_LG_LANES
+        // the actor's other lanes added with atomics
+        my_rank[y] = ps_update(fgc::l2_load32(&my_acc[y]));
+#else
         my_rank[y] = ps_update(my_acc[y]);
+#endif
         my_acc[y]  = 0;
       }
       // @step end
+#if FGC_LG_LANES
+      // no lane of the actor takes the next epoch's messages before every
+      // lane has updated its rows
+      __syncthreads();
+#endif
+#endif
     }
+#endif
   }
 
   vx_fence();

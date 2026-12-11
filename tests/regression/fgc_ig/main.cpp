@@ -2,6 +2,7 @@
 // every result checked against the table entry it asked for.
 #include "../fgc_common/fgc_host.h"
 #include "common.h"
+#include "../fgc_common/fgc_skew.h"
 #include <unistd.h>
 
 namespace {
@@ -13,6 +14,7 @@ uint32_t    num_entries = 16;
 uint32_t    ring_slots  = 32;
 uint32_t    recv_batch  = 8;
 uint32_t    term_period = 16;
+double      alpha       = 0.0;  // skew study: Zipf exponent of the draws (0 = the hash)
 const fgc::RtConfig rtcfg;
 
 bool pow2(uint32_t x) { return x != 0 && (x & (x - 1)) == 0; }
@@ -25,7 +27,7 @@ uint32_t log2u(uint32_t x) {
 
 void parse_args(int argc, char** argv) {
     int c;
-    while ((c = getopt(argc, argv, "c:m:l:q:r:t:k:h")) != -1) {
+    while ((c = getopt(argc, argv, "c:m:l:q:r:t:k:a:h")) != -1) {
         switch (c) {
             case 'c': config      = std::atoi(optarg); break;
             case 'm': num_msgs    = std::atoi(optarg); break;
@@ -34,6 +36,7 @@ void parse_args(int argc, char** argv) {
             case 'r': recv_batch  = std::atoi(optarg); break;
             case 't': term_period = std::atoi(optarg); break;
             case 'k': kernel_file = optarg;            break;
+            case 'a': alpha       = std::atof(optarg); break;
             default:
                 std::cout << "Usage: [-c config] [-m requests per actor] [-l table entries per actor]"
                              " [-q ring slots] [-r recv batch] [-t idle passes per termination check]"
@@ -61,6 +64,16 @@ int main(int argc, char** argv) {
     const uint32_t N  = mach.actors();
     const uint32_t lg = log2u(num_entries);
 
+    // the draws: the hash (alpha 0) or Zipf(alpha) keys; through the key array only with FGC_KEYS
+    std::vector<uint32_t> keys;
+    if (alpha > 0) {
+        if (!FGC_KEYS) { std::printf("-a needs a kernel built with FGC_KEYS=1\n"); return 1; }
+        keys = fgc::zipf_keys(N, num_msgs, N << lg, alpha, 777);
+    } else {
+        keys.resize((uint64_t)N * num_msgs);
+        for (uint32_t a = 0; a < N; ++a)
+            for (uint32_t i = 0; i < num_msgs; ++i) keys[(uint64_t)a * num_msgs + i] = hash_key(a, i, N << lg);
+    }
     int errors = 0;
     {
         fgc::Buffers bufs(dev, q);
@@ -79,6 +92,9 @@ int main(int argc, char** argv) {
         bufs.filled("table", table.data(), table_size, &arg.table_addr);
         vx_buffer_h tgt_buf  = bufs.zeroed("tgt", tgt_size, &arg.tgt_addr);
         vx_buffer_h time_buf = bufs.zeroed("time", time_size, &arg.time_addr);
+#if FGC_KEYS
+        bufs.filled("keys", keys.data(), keys.size() * sizeof(uint32_t), &arg.keys_addr);
+#endif
         if (config == CFG_ACTOR) {
             fgc::alloc_runtime<ig_pkt_t>(bufs, &arg.rt, mach, rtcfg, NUM_MB, log2u(ring_slots),
                                recv_batch, term_period);
@@ -118,10 +134,9 @@ int main(int argc, char** argv) {
         std::cout << "KERNEL: cycles=" << cycles << " per_request="
                   << (double)cycles / ((double)N * num_msgs) << std::endl;
 
-        const uint32_t range = N << lg;
         for (uint32_t a = 0; a < N; ++a) {
             for (uint32_t i = 0; i < num_msgs; ++i) {
-                uint32_t want = table_value(hash_key(a, i, range));
+                uint32_t want = table_value(keys[(uint64_t)a * num_msgs + i]);
                 uint32_t got  = h_tgt[(uint64_t)a * num_msgs + i];
                 if (got != want) {
                     if (errors < 16)

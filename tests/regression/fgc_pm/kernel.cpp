@@ -12,6 +12,9 @@ struct PermuteColumns {
   uint32_t        next;   // my next nonzero
   uint32_t*       cols;
   const uint32_t* cperm;  // my columns' new ids
+#if FGC_LG_LANES
+  uint32_t        R;      // columns per lane
+#endif
 
   void main_step(Rt& rt) {
     // @step main
@@ -29,7 +32,11 @@ struct PermuteColumns {
   void process(Rt& rt, uint32_t mb, pm_pkt_t pkt, uint32_t from) {
     // @step handler
     if (mb == MB_REQUEST) {
+#if FGC_LG_LANES
+      pkt.val = fgc::part_of(cperm, rt, R)[pkt.val];
+#else
       pkt.val = cperm[pkt.val];
+#endif
       rt.handler_send(MB_RESPONSE, pkt, from);
     } else {
       cols[pkt.idx] = pkt.val;
@@ -43,6 +50,11 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
   auto cols    = reinterpret_cast<uint32_t*>(arg->cols_addr);
   auto cperm   = reinterpret_cast<const uint32_t*>(arg->cperm_addr);
   uint32_t me  = blockIdx.x * blockDim.x + threadIdx.x;
+#if FGC_ROLE
+  // a role-split actor's two lanes: me becomes the actor, recv my role
+  [[maybe_unused]] const bool recv = fgc::role_recv(&arg->rt, me);
+  me = fgc::role_actor(&arg->rt, me);
+#endif
   uint32_t N   = arg->num_actors;
   uint32_t R   = arg->rows;
   auto time = reinterpret_cast<uint64_t*>(arg->time_addr) + 2 * blockIdx.x;
@@ -62,9 +74,23 @@ __kernel void kernel_main(kernel_arg_t* __UNIFORM__ arg) {
     }
     // @step end
   } else {
+#if FGC_LG_APL
+    fgc::Lane<Rt> lane(&arg->rt, me);
+    PermuteColumns app[fgc::Lane<Rt>::K];
+    for (uint32_t j = 0; j < fgc::Lane<Rt>::K; ++j) {
+      uint64_t a = (me << FGC_LG_APL) + j;
+      app[j] = PermuteColumns{N, offsets[a * R + R], offsets[a * R], cols, cperm + a * R};
+    }
+    lane.run(app);
+#else
     Rt rt(&arg->rt, me);
+#if FGC_LG_LANES
+    PermuteColumns app{N, my_off[R], my_off[0], cols, cperm + (uint64_t)me * R, R};
+#else
     PermuteColumns app{N, my_off[R], my_off[0], cols, cperm + (uint64_t)me * R};
+#endif
     rt.run(app);
+#endif
   }
 
   vx_fence();

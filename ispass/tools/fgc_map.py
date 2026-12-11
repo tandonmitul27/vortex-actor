@@ -28,6 +28,11 @@ SYMBOLIZER = os.path.expanduser("~/tools_v3/llvm-vortex/bin/llvm-symbolizer")
 TAG = re.compile(r"//\s*@(step|event)\s+(\S+)")
 
 
+# FGC_SRC_MAP="<source path>=<copy>[,...]": read step tags from a frozen copy instead of
+# the source path the binary's line table names (the live file may have changed since the build)
+SRC_MAP = dict(kv.split("=", 1) for kv in os.environ.get("FGC_SRC_MAP", "").split(",") if "=" in kv)
+
+
 def symbolize(elf, pcs):
     """PC -> list of (file, line) frames, innermost first. A PC the compiler
     gives line 0 takes the frames of the PC before it."""
@@ -36,8 +41,9 @@ def symbolize(elf, pcs):
                          capture_output=True, text=True, check=True).stdout
     frames, prev = {}, []
     for pc, text in zip(pcs, out.splitlines()):
-        fr = [(os.path.realpath(os.path.join(sym.get("Directory", ""), sym["FileName"])), sym["Line"])
-              for sym in json.loads(text).get("Symbol", []) if sym.get("FileName")]
+        fr = [(SRC_MAP.get(p, p), sym["Line"]) for p, sym in
+              ((os.path.realpath(os.path.join(sym.get("Directory", ""), sym["FileName"])), sym)
+               for sym in json.loads(text).get("Symbol", []) if sym.get("FileName"))]
         if fr and fr[0][1] == 0:
             fr = prev
         frames[pc] = fr

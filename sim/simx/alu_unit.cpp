@@ -62,6 +62,9 @@ uint32_t AluUnit::latency_of(const instr_trace_t* trace) const {
 		case AluType::AND:
 		case AluType::OR:
 		case AluType::CZERO:
+		case AluType::CLZ:
+		case AluType::CTZ:
+		case AluType::CPOP:
 			return 0;
 		default:
 			std::abort();
@@ -349,6 +352,24 @@ void AluUnit::execute(instr_trace_t* trace) {
 				if (!tmask.test(t)) continue;
 				bool cond = (rs2_data[t].i == 0) ^ aluArgs.imm;
 				rd_data[t].i = cond ? 0 : rs1_data[t].i;
+			}
+		} break;
+		case AluType::CLZ:
+		case AluType::CTZ:
+		case AluType::CPOP: {
+			// Zbb unary ops (bitc study); W forms count the low 32 bits
+			const bool w = is_w_enabled && aluArgs.is_w;
+			const uint32_t n = w ? 32 : VX_CFG_XLEN;
+			for (uint32_t t = thread_start; t < num_threads; ++t) {
+				if (!tmask.test(t)) continue;
+				uint64_t x = w ? (uint64_t)(uint32_t)rs1_data[t].u : (uint64_t)rs1_data[t].u;
+				if (n < 64) x &= (uint64_t(1) << n) - 1;
+				uint64_t r;
+				if (alu_type == AluType::CPOP) r = __builtin_popcountll(x);
+				else if (x == 0) r = n;
+				else if (alu_type == AluType::CTZ) r = __builtin_ctzll(x);
+				else r = __builtin_clzll(x) - (64 - n);
+				rd_data[t].i = r;
 			}
 		} break;
 		default:

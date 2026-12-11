@@ -171,6 +171,9 @@ static op_string_t op_string(const Instr &instr) {
         }
       }
       case AluType::CZERO: return {aluArgs.imm ? "CZERO.NEZ":"CZERO.EQZ", ""};
+      case AluType::CLZ:   return {aluArgs.is_w ? "CLZW":"CLZ", ""};
+      case AluType::CTZ:   return {aluArgs.is_w ? "CTZW":"CTZ", ""};
+      case AluType::CPOP:  return {aluArgs.is_w ? "CPOPW":"CPOP", ""};
       default:
         std::abort();
       }
@@ -609,6 +612,12 @@ Instr::Ptr Decoder::decode(uint32_t code, uint64_t uuid) {
       }
       instr->set_op_type(AluType::CZERO);
       instr->set_args(IntrAluArgs{0, 0, imm});
+    } else
+    if (is_imm && funct3 == 0x1 && funct7 == 0x30 && rs2 <= 2) {
+      // Zbb unary ops (bitc study): CLZ/CTZ/CPOP (rs2 = 0/1/2), W forms on OP-IMM-32;
+      // funct7 0x30 is never a valid SLLI(W) (its funct6 is 0)
+      instr->set_op_type(rs2 == 0 ? AluType::CLZ : rs2 == 1 ? AluType::CTZ : AluType::CPOP);
+      instr->set_args(IntrAluArgs{1, is_w, 0});
     } else
     if ((op == Opcode::R || op == Opcode::R_W) && (funct7 == 0x1)) {
       switch (funct3) {

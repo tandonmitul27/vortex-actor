@@ -4,6 +4,11 @@
 #include <stdint.h>
 #include "../fgc_common/fgc_actor_args.h"
 
+// FGC_KEYS = 1 (skew study): each actor's dart count comes from a host array
+#ifndef FGC_KEYS
+#define FGC_KEYS 0
+#endif
+
 // Random permutation (HClib randperm_pure_selector, phase one: dart throwing,
 // Gibbons, Matias and Ramachandran): every actor throws its R darts (the
 // values i * N + me) at random slots of a target of 2 * N * R slots; slot g
@@ -41,6 +46,12 @@ typedef struct {
   uint32_t pad;
   uint64_t target_addr;   // uint32_t[N * 2R], by storage index owner * 2R + local
   uint64_t time_addr;     // uint64_t[cores][2]: each core's start and end cycle
+#if FGC_KEYS
+  uint64_t darts_addr;    // uint32_t[N]: darts of each actor (skew study; they sum to N * darts)
+#endif
+#if FGC_LG_LANES
+  uint64_t count_addr;    // uint32_t[2N]: each lane's draws, then darts landed per actor
+#endif
   fgc_rt_args_t rt;
 } kernel_arg_t;
 

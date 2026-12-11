@@ -4,6 +4,18 @@
 #include <stdint.h>
 #include "../fgc_common/fgc_actor_args.h"
 
+// FGC_KEYS = 1 (skew study): draws come from a host array instead of the hash
+#ifndef FGC_KEYS
+#define FGC_KEYS 0
+#endif
+#if FGC_KEYS
+#define FGC_KEY(a, i, range) keys[i]
+#define FGC_KEYS_INIT , keys
+#else
+#define FGC_KEY(a, i, range) hash_key(a, i, range)
+#define FGC_KEYS_INIT
+#endif
+
 // Histogram (HClib histo_selector): every actor sends M updates to random
 // buckets of a table of N x L buckets; bucket g belongs to actor g >> lg and
 // the message carries its local index. The handler adds one to the bucket.
@@ -19,7 +31,10 @@ typedef struct {
   uint32_t log_buckets;  // L = 1 << log_buckets buckets per actor
   uint32_t num_msgs;     // M updates sent per actor
   uint64_t counts_addr;  // uint32_t[N * L]
-  uint64_t time_addr;    // uint64_t[cores][2]: each core's start and end cycle
+  uint64_t time_addr;
+#if FGC_KEYS
+  uint64_t keys_addr;    // uint32_t[N * M]: draw i of actor a at a * M + i (skew study)
+#endif    // uint64_t[cores][2]: each core's start and end cycle
   fgc_rt_args_t rt;
 } kernel_arg_t;
 

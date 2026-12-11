@@ -1,5 +1,8 @@
 #ifndef _FGC_ACTOR_H_
 #define _FGC_ACTOR_H_
+#ifndef FGC_HW_BITS
+#define FGC_HW_BITS 0
+#endif
 
 // A GPU actor runtime with the semantics of HClib's bale_actor selectors.
 //
@@ -100,31 +103,80 @@ inline uint32_t after(uint32_t v) {
   return z;
 }
 
+// The lane running a message of a many-lane actor keeps which of the actor's
+// lanes it is for; a one-lane actor's layout has no such word.
+template <bool> struct TargetOf { uint32_t target_ = 0; };
+template <> struct TargetOf<false> {};
+
+// A role-split actor's lane keeps its role (1: the receiving lane); other
+// actors' layout has no such word.
+template <bool> struct RoleOf { uint32_t recv_ = 0; };
+template <> struct RoleOf<false> {};
+
+// Role split (FGC_ROLE): the bit of lane p's index that picks its role (the
+// top bit of its thread, warp or core index; num_actors is half the lanes),
+// the role (1: receiving) and the actor the other bits name.
+inline uint32_t role_shift(const fgc_rt_args_t* rt) {
+  return FGC_ROLE == FGC_ROLE_THREAD ? rt->lg_threads - 1
+       : FGC_ROLE == FGC_ROLE_WARP   ? rt->lg_block - 1
+       : (uint32_t)__builtin_ctz(rt->num_actors);
+}
+
+inline bool role_recv(const fgc_rt_args_t* rt, uint32_t p) {
+  return (p >> role_shift(rt)) & 1;
+}
+
+inline uint32_t role_actor(const fgc_rt_args_t* rt, uint32_t p) {
+  uint32_t k = role_shift(rt);
+  return (p & ((1u << k) - 1)) | ((p >> (k + 1)) << k);
+}
+
 template <typename T, uint32_t NMB>
-class Actor {
+class Actor : private TargetOf<FGC_LG_LANES != 0 && sizeof(T) != 0>,
+              private RoleOf<FGC_ROLE != FGC_ROLE_NONE && sizeof(T) != 0> {
   // the configuration is compiled in, so a kernel carries only its own path
   static constexpr uint32_t kTopo   = FGC_TOPO;
   static constexpr uint32_t kSender = FGC_SENDER;
   static constexpr uint32_t kTerm   = FGC_TERM;
   static constexpr bool kGroup = kTopo == FGC_TOPO_MPSC_WARP || kTopo == FGC_TOPO_MPSC_CTA;
+  static constexpr bool kShared = FGC_LG_LANES != 0;
+  static_assert(!(FGC_LG_LANES != 0 && FGC_LG_APL != 0), "lanes per actor or actors per lane, not both");
+  static_assert((FGC_LG_LANES == 0 && FGC_LG_APL == 0)
+                || (kTopo == FGC_TOPO_MPSC_ACTOR && kSender == FGC_SENDER_THREAD && kTerm == FGC_TERM_T1),
+                "another actor granularity is built for MPSC-actor, thread senders and T1 only");
+  static constexpr bool kRole = FGC_ROLE != FGC_ROLE_NONE;
+  static_assert(!kRole || (FGC_LG_LANES == 0 && FGC_LG_APL == 0 && kTopo == FGC_TOPO_MPSC_ACTOR
+                           && kSender == FGC_SENDER_THREAD && kTerm == FGC_TERM_T1),
+                "the role split is built for one actor granularity, MPSC-actor, thread senders and T1 only");
   // the CTA works together each pass
   static constexpr bool kCta = kSender == FGC_SENDER_CTA || kTopo == FGC_TOPO_MPSC_CTA;
   static constexpr uint32_t kOut = FGC_OUT;
   static_assert((kOut & (kOut - 1)) == 0, "FGC_OUT is a power of two");
 
 public:
+  static constexpr uint32_t kLgLanes = FGC_LG_LANES;  // log2 lanes per actor
+  static constexpr uint32_t kLgApl   = FGC_LG_APL;    // log2 actors per lane
+
   Actor(const fgc_rt_args_t* rt, uint32_t me) : rt_(rt), me_(me) {
     term_     = reinterpret_cast<fgc_term_t*>(rt->term_addr);
     set_      = 0;
     epoch_    = 0;
     pass_     = 0;
     lane_     = vx_thread_id();
-    local_    = me & ((1u << rt->lg_block) - 1);
+    if constexpr (kRole) {
+      // me is the actor; the role and my thread in the CTA come from my index
+      uint32_t p   = blockIdx.x * blockDim.x + threadIdx.x;
+      this->recv_  = role_recv(rt, p);
+      local_       = p & ((1u << rt->lg_block) - 1);
+    } else {
+      local_    = (me >> kLgApl) & ((1u << rt->lg_block) - 1);
+    }
     lmem_     = reinterpret_cast<uint8_t*>(csr_read_nv(VX_CSR_CTA_LMEM_ADDR));
     xchg_     = reinterpret_cast<volatile uint32_t*>(lmem_ + rt->lm_xchg) + 2 * (local_ >> rt->lg_threads);
     lg_prod_  = kSender == FGC_SENDER_WARP ? rt->lg_threads
               : kSender == FGC_SENDER_CTA  ? rt->lg_block : 0;
-    lg_group_ = kTopo == FGC_TOPO_MPSC_WARP ? rt->lg_threads
+    lg_group_ = kShared ? kLgLanes
+              : kTopo == FGC_TOPO_MPSC_WARP ? rt->lg_threads
               : kTopo == FGC_TOPO_MPSC_CTA  ? rt->lg_block : 0;
     nprod_    = rt->num_actors >> lg_prod_;
     for (uint32_t mb = 0; mb < 2 * NMB; ++mb) {
@@ -220,6 +272,16 @@ public:
   template <typename App>
   void run(App& app) {
     uint32_t idle = 0;
+    if constexpr (kRole) {
+      // the receiving lane sends nothing on a mailbox no handler sends on
+      if (this->recv_) {
+        for (uint32_t mb = 0; mb < NMB; ++mb) {
+          if (!has_fifo<App>(mb)) {
+            this->done(mb);
+          }
+        }
+      }
+    }
     for (;;) {
       // @step loop
       bool all_ended = true;
@@ -245,12 +307,25 @@ public:
         pending = pending || pend_[mb] || this->fifo_busy<App>(mb);
       }
       // @step loop
-      if (!all_ended && !pending) {
-        app.main_step(*this);
-      }
-      // @step loop
-      for (uint32_t mb = 0; mb < NMB; ++mb) {
-        progress = this->receive(app, mb, all_ended) || progress;
+      if constexpr (kRole) {
+        // the sending lane runs the main body, the receiving lane the handlers
+        if (!this->recv_) {
+          if (!all_ended && !pending) {
+            app.main_step(*this);
+          }
+        } else {
+          for (uint32_t mb = 0; mb < NMB; ++mb) {
+            progress = this->receive(app, mb, all_ended) || progress;
+          }
+        }
+      } else {
+        if (!all_ended && !pending) {
+          app.main_step(*this);
+        }
+        // @step loop
+        for (uint32_t mb = 0; mb < NMB; ++mb) {
+          progress = this->receive(app, mb, all_ended) || progress;
+        }
       }
       if (all_ended) {
         continue;
@@ -274,6 +349,41 @@ public:
   }
 
   uint32_t id() const { return me_; }
+
+  // The lane whose data the message being processed is for: the actor's own,
+  // or with several lanes per actor the one the sender named.
+  uint32_t target() const {
+    if constexpr (kShared) {
+      return this->target_;
+    } else {
+      return me_;
+    }
+  }
+
+  // Several actors per lane: the lane's K actors a[0..K-1] each take one pass
+  // in turn; the warp leaves once every actor of every lane has ended.
+  template <typename App, uint32_t K>
+  static void run_all(Actor* a, App* app) {
+    uint32_t idle[K];
+    for (uint32_t j = 0; j < K; ++j) {
+      idle[j] = 0;
+    }
+    for (;;) {
+      // @step loop
+      bool all_ended = true;
+      for (uint32_t j = 0; j < K; ++j) {
+        for (uint32_t mb = 0; mb < NMB; ++mb) {
+          all_ended = all_ended && a[j].ended_[mb];
+        }
+      }
+      if (a[0].leave(all_ended)) {
+        break;
+      }
+      for (uint32_t j = 0; j < K; ++j) {
+        a[j].pass(app[j], idle[j]);
+      }
+    }
+  }
 
 private:
   // Places a main-body message (or a T0 marker) in mailbox mb's out-slot.
@@ -311,9 +421,58 @@ private:
     ++on_[mb];
   }
 
+  // One pass of run()'s loop for one of a lane's several actors (run_all).
+  template <typename App>
+  void pass(App& app, uint32_t& idle) {
+    // @step loop
+    bool all_ended = true;
+    for (uint32_t mb = 0; mb < NMB; ++mb) {
+      all_ended = all_ended && ended_[mb];
+    }
+    bool progress = false;
+    bool pending = false;
+    for (uint32_t mb = 0; mb < NMB; ++mb) {
+      progress = this->flush<App>(mb) || progress;
+      pending = pending || pend_[mb] || this->fifo_busy<App>(mb);
+    }
+    // @step loop
+    if (!all_ended && !pending) {
+      app.main_step(*this);
+    }
+    // @step loop
+    for (uint32_t mb = 0; mb < NMB; ++mb) {
+      progress = this->receive(app, mb, all_ended) || progress;
+    }
+    if (all_ended) {
+      return;
+    }
+    if (progress) {
+      idle = 0;
+    } else if (++idle >= rt_->term_period) {
+      idle = 0;
+      // @step term
+      for (uint32_t mb = 0; mb < NMB; ++mb) {
+        if (!ended_[mb] && done_[mb] && !pend_[mb] && !this->fifo_busy<App>(mb) && this->ended(mb)) {
+          ended_[mb] = true;
+          if (mb + 1 < NMB) {
+            this->done(mb + 1);
+          }
+        }
+      }
+      // @step end
+    }
+  }
+
   // True when the warp's lanes (or the CTA's threads) have all ended.
   bool leave(bool all_ended) {
     bool warp_ended = vx_vote_all(all_ended);
+    if constexpr (kShared) {
+      // an actor wider than a warp syncs its CTA each pass
+      if (kLgLanes <= rt_->lg_threads) {
+        return warp_ended;
+      }
+      return !this->cta_any(!warp_ended);
+    }
     if constexpr (!kCta) {
       return warp_ended;
     }
@@ -344,7 +503,7 @@ private:
       case FGC_TOPO_SPSC:      return dst * nprod_ + (me_ >> lg_prod_);
       case FGC_TOPO_MPSC_WARP: return dst >> rt_->lg_threads;
       case FGC_TOPO_MPSC_CTA:  return dst >> rt_->lg_block;
-      default:                 return dst;
+      default:                 return kShared ? dst >> kLgLanes : dst;
     }
   }
 
@@ -439,13 +598,35 @@ private:
     return sent;
   }
 
+  // bitc study: FGC_HW_BITS=1 counts bits with one Zbb instruction each (ctz,
+  // cpop; decoded by simx since 12-09); 0 keeps the compiler's software
+  // sequences (the build is rv64imafd, no Zbb), i.e. the sweep's binary.
+  static uint32_t ctz64(size_t x) {
+#if FGC_HW_BITS
+    size_t r;
+    __asm__ (".insn i 0x13, 1, %0, %1, 0x601" : "=r"(r) : "r"(x));
+    return (uint32_t)r;
+#else
+    return __builtin_ctzl(x);
+#endif
+  }
+  static uint32_t cpop64(size_t x) {
+#if FGC_HW_BITS
+    size_t r;
+    __asm__ (".insn i 0x13, 1, %0, %1, 0x602" : "=r"(r) : "r"(x));
+    return (uint32_t)r;
+#else
+    return __builtin_popcountl(x);
+#endif
+  }
+
   // Warp claims: the lanes sending to one queue share one take, the leader
   // handing out tickets through the warp's word pair in local memory.
   uint32_t warp_claim(bool want, uint32_t q, uint32_t* tail) {
     uint32_t ticket = 0;
     size_t todo = vx_vote_ballot(want);
     while (todo != 0) {
-      uint32_t leader = __builtin_ctzl(todo);
+      uint32_t leader = ctz64(todo);
       if (lane_ == leader) {
         xchg_[0] = q;
       }
@@ -453,11 +634,11 @@ private:
       bool mine = want && q == key;
       size_t group = vx_vote_ballot(mine);
       if (lane_ == leader) {
-        xchg_[1] = this->take(tail, key, (uint32_t)__builtin_popcountl(group));
+        xchg_[1] = this->take(tail, key, cpop64(group));
       }
       uint32_t base = xchg_[1];
       if (mine) {
-        ticket = base + (uint32_t)__builtin_popcountl(group & (((size_t)1 << lane_) - 1));
+        ticket = base + cpop64(group & (((size_t)1 << lane_) - 1));
         want = false;
       }
       todo &= ~group;
@@ -519,7 +700,7 @@ private:
       return false;
     }
     slot->from = marker ? (me_ | kMarker) : me_;
-    if constexpr (kGroup) {
+    if constexpr (kGroup || kShared) {
       slot->to = dst;
     }
     slot->msg = msg;
@@ -556,6 +737,9 @@ private:
 
   template <typename App>
   bool receive(App& app, uint32_t mb, bool all_ended) {
+    if constexpr (kShared) {
+      return this->shared_receive(app, mb);
+    }
     if constexpr (kGroup) {
       return this->group_receive(app, mb);
     }
@@ -710,6 +894,61 @@ private:
     return took || k != 0;
   }
 
+  void shared_sync() const {
+    if (kLgLanes > rt_->lg_threads) {
+      __syncthreads();
+    } else {
+      __asm__ volatile ("" ::: "memory");
+    }
+  }
+
+  // A many-lane actor's queue: up to R rounds per pass. In a round each of
+  // the actor's lanes reads one slot past head; the published prefix up to
+  // the first lane whose handler could not send yet is taken, and each lane
+  // runs its own message.
+  template <typename App>
+  bool shared_receive(App& app, uint32_t mb) {
+    // @step recv
+    const uint32_t G = 1u << kLgLanes;
+    const uint32_t m = local_ & (G - 1);
+    auto ctl       = this->group_ctl(mb);
+    uint32_t lg    = this->args(mb).lgcap;
+    auto ring      = reinterpret_cast<Slot<T>*>(this->args(mb).slots) + ((uint64_t)(me_ >> kLgLanes) << lg);
+    uint32_t& head = head_[mb + NMB * set_];
+    bool took      = false;
+    for (uint32_t k = 0; k < rt_->recv_batch; ++k) {
+      if (m == 0) {
+        ctl[0] = G;
+      }
+      this->shared_sync();
+      auto slot    = ring + ((head + m) & ((1u << lg) - 1));
+      uint32_t lap = ((head + m) >> lg) << 1;
+      uint64_t hdr = l2_load64(slot);
+      uint32_t r   = 0;
+      if ((uint32_t)hdr != lap + 1 || this->blocked<App>(mb)) {
+        r = __atomic_fetch_min(const_cast<uint32_t*>(&ctl[0]), m, __ATOMIC_RELAXED);
+      }
+      uint32_t z = after(r);
+      this->shared_sync();
+      uint32_t c = ctl[z];
+      // every lane has read c before the next round resets it
+      this->shared_sync();
+      if (c == 0) {
+        break;
+      }
+      if (m < c) {
+        T msg = l2_load(&slot->msg);
+        this->target_ = l2_load32(&slot->to);
+        *reinterpret_cast<volatile uint32_t*>(&slot->seq) = lap + 2;
+        this->deliver(app, mb, msg, (uint32_t)(hdr >> 32));
+      }
+      head += c;
+      took = true;
+    }
+    // @step end
+    return took;
+  }
+
   const fgc_mb_args_t& args(uint32_t mb) const {
     return rt_->mb[mb + NMB * set_];
   }
@@ -736,7 +975,8 @@ private:
       __atomic_fetch_add(&term_[mb].recvd, unpub_[mb], __ATOMIC_RELAXED);
       unpub_[mb] = 0;
     }
-    uint32_t target = kTerm == FGC_TERM_T2 ? rt_->num_actors >> rt_->lg_block : rt_->num_actors;
+    // every lane calls done: a role-split actor's two
+    uint32_t target = kTerm == FGC_TERM_T2 ? rt_->num_actors >> rt_->lg_block : rt_->num_actors << (kRole ? 1 : 0);
     if (l2_load32(&term_[mb].done) != target) {
       return false;
     }
@@ -781,6 +1021,73 @@ private:
   bool     done_[NMB];
   bool     ended_[NMB];
 };
+
+struct PlaceTag {};
+
+} // namespace fgc
+
+inline void* operator new(decltype(sizeof(0)), void* p, fgc::PlaceTag) noexcept { return p; }
+
+namespace fgc {
+
+// The 1 << FGC_LG_APL actors one lane runs, ids (lane << FGC_LG_APL) + j.
+template <typename Rt>
+class Lane {
+public:
+  static constexpr uint32_t K = 1u << Rt::kLgApl;
+
+  Lane(const fgc_rt_args_t* rt, uint32_t lane) {
+    for (uint32_t j = 0; j < K; ++j) {
+      new (buf_ + j * sizeof(Rt), PlaceTag{}) Rt(rt, (lane << Rt::kLgApl) + j);
+    }
+  }
+
+  Rt& operator[](uint32_t j) { return reinterpret_cast<Rt*>(buf_)[j]; }
+
+  template <typename App>
+  void run(App* app) {
+    Rt::template run_all<App, K>(&(*this)[0], app);
+  }
+
+private:
+  alignas(Rt) uint8_t buf_[K * sizeof(Rt)];
+};
+
+// p points at this lane's part of an array of parts of `stride` elements;
+// returns the part of the lane the message being processed is for (the same
+// part unless an actor has several lanes).
+template <typename P, typename Rt>
+inline P* part_of(P* p, const Rt& rt, uint64_t stride) {
+  return p + ((int64_t)rt.target() - (int64_t)rt.id()) * (int64_t)stride;
+}
+
+// A role-split actor's lane reading a word its other lane writes: across
+// cores at the L2 (the L1 is not coherent), else from the shared L1.
+inline uint32_t role_load32(const uint32_t* p) {
+  if constexpr (FGC_ROLE == FGC_ROLE_CORE) {
+    return l2_load32(p);
+  } else {
+    return __atomic_load_n(p, __ATOMIC_RELAXED);
+  }
+}
+
+// Orders a role-split actor's two lanes: what either wrote before is seen by
+// the other after. In one warp the lanes run in step, so draining my stores
+// is enough; in one core a CTA barrier; across cores the global barrier bar,
+// each core dropping its L1 after it.
+template <typename Bar>
+inline void pair_sync([[maybe_unused]] Bar& bar) {
+  if constexpr (FGC_ROLE == FGC_ROLE_THREAD) {
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+  } else if constexpr (FGC_ROLE == FGC_ROLE_WARP) {
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __syncthreads();
+  } else {
+    vx_fence();
+    bar.arrive_and_wait();
+    vx_fence();
+  }
+}
 
 } // namespace fgc
 

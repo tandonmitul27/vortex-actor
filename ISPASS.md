@@ -16,7 +16,10 @@ the scripts of the study:
    PageRank pull, PageRank push, topological sort, random permutation,
    transpose matrix, permute matrix and breadth-first search. The runtime has
    4 queue topologies, 3 sender granularities and 3 termination methods
-   (36 designs), chosen at compile time.
+   (36 designs), chosen at compile time. Compile-time and host options add the
+   study's extra experiments: one-instruction bit counts, lanes per actor, a
+   role split, skewed inputs and two L2 sizes (see
+   [The extra studies](#the-extra-studies)).
 5. **The study's scripts** (`ispass/`): building every design, running the
    sweeps, the extra experiments and the analysis.
 
@@ -106,6 +109,26 @@ LD_LIBRARY_PATH=../../../sw/runtime VORTEX_DRIVER=simx ./fgc_hs -c1 -m16 -l16
 # KERNEL: cycles=110469, as in the study
 ```
 
+## The extra studies
+
+Each study changes one thing against the sweep. Every option below is off by
+default, and with all of them off the kernels are byte-identical to the
+sweep's.
+
+| Study | Machine | How to build or run it |
+|---|---|---|
+| One-instruction bit counts | 4 x 4 x 16 | kernel `FGC_HW_BITS=1`: warp claims count bits with one `ctz` or `cpop` (Zbb) instead of the compiler's software sequence. The build stays `rv64imafd`; SimX decodes `clz`, `ctz`, `cpop` and their W forms for this study. |
+| Lanes per actor | 4 x 4 x 16 | kernel `FGC_LG_LANES=g`: an actor is `2^g` lanes with one queue. Kernel `FGC_LG_APL=a`: a lane runs `2^a` actors in turn. MPSC-actor, thread senders and T1 (`o1s0e1`) only. |
+| Role split | 4 x 4 x 16 | kernel `FGC_ROLE=1`, `2` or `3`: an actor is two lanes, one sending and one receiving, in one warp, in two warps of a core, or on two cores. `o1s0e1` only, without the two knobs above. |
+| Skewed inputs | 1 x 4 x 16, 4 x 4 x 16 | host `-a <alpha>`: Zipf(alpha) keys for histogram and index gather, and Zipf darts per actor for random permutation (needs kernel `FGC_KEYS=1`). Host `-g a:b:c`: an R-MAT graph with the same expected nonzeros for the six graph applications (Graph500 uses `0.57:0.19:0.19`). Generators: `tests/regression/fgc_common/fgc_skew.h`. `ispass/tools/skew_imb.cpp` prints each input's actor-level imbalance. |
+| L2 capacity | 1 x 4 x 16, 4 x 4 x 16 | profiles `base_1c16t_l2s256k` (256 KB) and `base_4c_l2s4m` (4 MB): each machine gets the other's L2 per actor, at the same L2 latency. They run the sweep's kernels unchanged. |
+
+For example, histogram with one-instruction bit counts and warp senders:
+
+```bash
+make -s fgc_hs kernel.vxbin FGC_DEFS="-DFGC_TOPO=1 -DFGC_SENDER=1 -DFGC_TERM=1 -DFGC_HW_BITS=1"
+```
+
 ## Applications
 
 Three applications for each communication motif:
@@ -159,8 +182,9 @@ building several trees in parallel.
 | `sim/simx/fgc_stats.h` | counter definitions (per-PC states, memory flows, address tags) |
 | `sim/simx/processor.cpp` | `fgc_dump`: writes the counter JSON |
 | `sim/simx/mem/memory.cpp`, `mem/cache.cpp` | the two bug fixes |
-| `profiles/base_*.json` | the base machines |
-| `tests/regression/fgc_common/` | actor runtime (`fgc_actor.h`), host helpers, graph generator, `fgc_map.py`, README |
+| `sim/simx/decode.cpp`, `alu_unit.cpp` | the Zbb bit counts of the bit-count study |
+| `profiles/base_*.json` | the base machines, and the two L2-study profiles (`*_l2s*`) |
+| `tests/regression/fgc_common/` | actor runtime (`fgc_actor.h`), host helpers, graph generator, skewed-input generators (`fgc_skew.h`), `fgc_map.py`, README |
 | `tests/regression/fgc_{hs,ig,pl,ps,ts,rp,tm,pm,bf}` | the nine applications |
 | `tests/regression/simt_div` | divergence patterns (see below) |
 | `tests/regression/fgc_pcmap`, `fgc_memmap` | known-answer tests for the counters |
@@ -302,6 +326,16 @@ Both bugs reproduce on unmodified upstream `ccf811e11`.
    - Fix: replays in the pipe keep their slot until they leave it.
 
 ## Validation
+
+**The extra studies.**
+
+- Rebuilt from this branch, the 913 distinct kernels of the sweep and the
+  extra studies are byte-identical to the ones that ran (sweep designs at both
+  load addresses, bit counts, lanes per actor, role split, skewed inputs).
+- With this branch's SimX, the sweep's small runs (all 9 applications, two
+  designs each, on 1 x 4 x 4) and the bit-count, lanes, role-split and
+  skewed-input check runs give the studies' cycles exactly and pass their host
+  checks.
 
 **This version (the 9-application study).**
 

@@ -238,7 +238,10 @@ enum class AluType {
   AND,
   OR,
   XOR,
-  CZERO
+  CZERO,
+  CLZ,    // Zbb unary ops (bitc study): count leading/trailing zeros, popcount
+  CTZ,
+  CPOP
 };
 
 struct IntrAluArgs {
@@ -262,6 +265,9 @@ inline std::ostream &operator<<(std::ostream &os, const AluType& type) {
   case AluType::OR:      os << "OR"; break;
   case AluType::XOR:     os << "XOR"; break;
   case AluType::CZERO:   os << "CZERO"; break;
+  case AluType::CLZ:     os << "CLZ"; break;
+  case AluType::CTZ:     os << "CTZ"; break;
+  case AluType::CPOP:    os << "CPOP"; break;
   default:
     assert(false);
   }
