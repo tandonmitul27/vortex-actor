@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tools"))
 import fgc_map  # noqa: E402
 
 POLICY = {0: "interleave", 1: "drain", 2: "block", 3: "block_warp"}
-MACHINE = {"build_b1c64": "1x4x4", "build_b1c16t64": "1x4x16"}
+MACHINE = {"build_b1c64": "1x4x4", "build_b1c16t64": "1x4x16", "build_b4c64": "4x4x16"}
 STATES = ("issue", "scrb", "head", "fetch", "wait", "idle")
 
 

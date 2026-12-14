@@ -42,6 +42,7 @@ Build trees as in `ISPASS.md` (here `build_b1c64` = 1x4x4 and `build_b1c16t64` =
 |---|---|
 | `build.sh "<tree> <app> <o> <s> <e> <policy>"` | builds one design into `<tree>/tests/regression/rp_<app>_o<o>s<s>e<e>_p<policy>` |
 | `gen_jobs.sh` | writes the job lists into the current folder (`jobs_full.txt`: 3,240 runs of policies 0-2; `jobs_cwarp.txt`: 540 runs of policy 3) |
+| `gen_jobs_b4c64.sh` | the same for 4x4x16 (tree `build_b4c64`, see [4x4x16](#4x4x16-256-actors)) |
 | `launch.sh <jobs>...` | runs job lists detached from the terminal (survives logout), 24 at a time (`P=`) |
 | `status.sh [jobs]` | progress |
 | `stop.sh <pgid>` | stops a runner and its simulations (each simulation has a process group of its own) |
@@ -140,7 +141,8 @@ every policy. Cycles relative to **interleave**, geometric mean:
   and up to 1.95x, than the sweep's setting (MPSC-actor, interleave, 32 slots). Interleave stays
   the fastest only for topological sort (small, mid) and BFS (small), by at most 1%.
 
-Not covered: 4x4x16 (256 actors) and the sensitivity machines.
+4x4x16 (256 actors) was run later, on a subset: see [4x4x16](#4x4x16-256-actors). Not covered: the
+sensitivity machines.
 
 ### Breakdowns
 
@@ -260,6 +262,123 @@ policies; histogram with SPSC queues and a 1,024-slot ring; index gather at the 
 
 Per-run numbers: `counters/counters.csv` in the results folder (copy: [`results/counters.csv`](results/counters.csv)).
 
+## 4x4x16 (256 actors)
+
+The main results of the ISPASS study are on 4x4x16, so the key parts were repeated there
+(2026-12-14). Results: [`results_b4c64/`](results_b4c64/) (`runs.txt`, `runs.csv`, `compare.csv`,
+`counters.csv`, job lists); full logs and raw counters only in `~/ispass_results/recvpol_b4c64/`.
+
+### Setup
+
+- Tree `build_b4c64`: `configure --xlen=64 --tooldir=$HOME/tools_v3 --profile=base_4c` (4 cores x 4
+  warps x 16 threads, shared L2, rv64), kernels at the default load address, as in the sweep.
+- `profiles/base_4c.json`: `VX_DBG_STALL_TIMEOUT` raised from 10M to 1e15 (off), at the request of
+  the study's authors, who report that at 10M the stall check falsely stops BFS at its barriers.
+- Byte-identity: the interleave kernels of all 9 apps, MPSC-actor and SPSC, were compared with
+  kernels built from the runtime before the policy change and with the profile before the edit.
+  `kernel.vxbin` and the host programs are identical (36 files); `kernel.elf` differs only in its
+  debug sections (build path, line numbers, the new names), its `.text` is identical. So neither the
+  policy switch nor the profile edit changes the code that runs.
+- Held fixed as before: `-c1`, thread senders, global-counter termination (`o<T>s0e1`), R = 8.
+
+### The runs
+
+298 simulations, all passing their host check: no FAIL, no TIMEOUT.
+
+| Set | Job list | Design | Policies and rings | Inputs | Runs | Longest | CPU time |
+|---|---|---|---|---|---|---|---|
+| Stress check | `jobs_b4_check.txt` | MPSC-actor; SPSC | interleave, block, block_warp; interleave, block_warp; ring 2 | small | 45 | 2.2 h | 12 h |
+| Main | `jobs_b4_main.txt` | MPSC-actor | interleave 32, 256, 1,024; block 32; block_warp 32, 256, 1,024 | small, mid, large | 189 | 3.8 h | 29 h |
+| SPSC | `jobs_b4_spsc.txt` | SPSC | block_warp 32, 1,024 | small, mid, large (no random permutation large) | 52 | 7.7 h | 68 h |
+| Counters | `jobs_b4_counters.txt` | MPSC-actor | interleave, block, block_warp | index gather large (rings 32, 256), histogram large (32), random permutation mid (32) | 12 | about 8 h (two passes) | |
+
+The main set took 3 h 46 min, 48 runs at a time. The counter runs repeat runs of the main set; both
+passes of each gave the plain run's cycles exactly (block at ring 256 has no plain run). The SPSC
+set ran at the lowest priority. Random permutation large under SPSC was left out: it needs more
+than 4 GB of device memory (the sweep ran it on a 32 GB tree).
+
+### Results
+
+Cycles relative to the study's setting (MPSC-actor, interleave, 32 slots), geometric mean over the
+27 app x input cells, and the same cells on 1x4x16 (64 actors) for comparison:
+
+| Policy, ring | 4x4x16 | faster in | range | 1x4x16 |
+|---|---|---|---|---|
+| interleave, 256 | 1.01 | 1 of 27 | 1.00-1.03 | 1.00 |
+| interleave, 1,024 | 1.02 | 1 of 27 | 0.98-1.06 | 1.01 |
+| block, 32 | **2.40** | 3 of 27 | 0.84-15.6 | 2.10 |
+| block_warp, 32 | 0.84 | 23 of 27 | 0.53-1.10 | 0.79 |
+| block_warp, 256 | 0.76 | 24 of 27 | 0.51-1.10 | 0.76 |
+| block_warp, 1,024 | **0.75** | 24 of 27 | 0.49-1.13 | 0.75 |
+
+| By input | block 32 | block_warp 32 | block_warp 256 | block_warp 1,024 |
+|---|---|---|---|---|
+| small | 1.30 | 0.92 | 0.92 | 0.93 |
+| mid | 2.76 | 0.83 | 0.71 | 0.72 |
+| large | 3.84 | 0.78 | 0.67 | **0.62** |
+
+| Large input | interleave 32 (M cycles) | block 32 | block_warp 1,024 |
+|---|---|---|---|
+| histogram | 19.3 | 2.28 | 0.60 |
+| PageRank push | 17.3 | 2.18 | 0.71 |
+| transpose matrix | 12.0 | 2.14 | 0.68 |
+| index gather | 50.6 | **15.6** | **0.49** |
+| PageRank pull | 43.3 | **10.8** | 0.58 |
+| permute matrix | 11.9 | **9.47** | 0.51 |
+| random permutation | 93.7 | 2.76 | 0.50 |
+| topological sort | 16.0 | 1.91 | 0.78 |
+| BFS | 8.5 | 2.03 | 0.86 |
+
+Per app over the three inputs, block_warp at 1,024 slots is 0.64-0.78x for seven apps, and about 1.0
+for topological sort (0.99) and BFS (0.97).
+
+The SPSC set has no interleave runs on 4x4x16 to compare with (the sweep has them). Under
+block_warp at the same ring, SPSC takes 11-164x the cycles of MPSC-actor (geometric mean 42x); a
+1,024-slot ring makes SPSC 0.80x of its 32-slot cycles (0.52-1.12).
+
+### Counters
+
+| MPSC-actor | cycles (M) | time in `recv` | queue reads per message | active lanes in `recv` | after sending ended | queue wait, median, mailbox 0 (k cycles) | mailbox 1 |
+|---|---|---|---|---|---|---|---|
+| index gather large, ring 256: interleave | 51.0 | 35% | 4.04 | 56% | 3% | 6 | 7 |
+| block | 177.8 | 42% | 4.88 | 38% | 38% | 1,736 | 1,129 |
+| block_warp | **34.5** | 35% | **3.23** | **81%** | 25% | 729 | 244 |
+| index gather large, ring 32: interleave | 50.6 | 35% | 4.05 | 56% | 4% | 6 | 6 |
+| block | 790.5 | 43% | **22.7** | 80% | **75%** | 1,210 | 76 |
+| block_warp | **41.8** | 37% | 3.44 | 71% | 15% | 58 | 44 |
+| histogram large, ring 32: interleave | 19.3 | 51% | 3.05 | 47% | 4% | 2 | - |
+| block | 44.1 | 47% | 3.19 | 22% | 17% | 17 | - |
+| block_warp | **12.5** | 32% | 2.16 | **75%** | 6% | 16 | - |
+| random permutation mid, ring 32: interleave | 6.0 | 36% | 3.93 | 56% | 9% | 10 | 11 |
+| block | 16.3 | 39% | 4.37 | 33% | 35% | 147 | 192 |
+| block_warp | **3.6** | 32% | 3.30 | **86%** | 27% | 57 | 74 |
+
+(Mailboxes: for index gather, 0 carries requests and 1 replies; histogram has one; random
+permutation has two. Per-run numbers: [`results_b4c64/counters.csv`](results_b4c64/counters.csv).)
+
+### What changes at 256 actors
+
+1. **The result holds.** block_warp is 0.75x the study setting at 1,024 slots, as on 64 actors, and
+   faster in 24 of 27 cells. Its gain again grows with the input (0.93x small, 0.62x large), and it
+   helps least in the same apps, topological sort and BFS (0.99x and 0.97x over the three inputs,
+   gains only on large inputs). block_warp at 256 or 1,024 slots is 1.35x faster than the study
+   setting on average (up to 2.02x, index gather large) and the fastest of the seven configurations
+   for 21 of the 27 cells. The other six are small or mid inputs: block at 32 slots for histogram
+   small (1.19x faster), block_warp at 32 slots for index gather and random permutation small (1.11x
+   and 1.08x), and interleave for topological sort small and mid and BFS small (within 2%).
+2. **Per-lane block gets worse with more actors.** At 32 slots it is 2.40x (2.10x on 64 actors) and
+   up to 15.6x on the request-reply apps (index gather, PageRank pull, permute matrix). The counters
+   show a second failure besides the split warp (38% active lanes at ring 256): at 32 slots, owners
+   keep their requests waiting (median 1.2M cycles), 75% of the run comes after all sending is over,
+   and each delivered message costs 22.7 queue reads.
+3. **block_warp keeps the warp together, less completely than on 64 actors.** 71-86% of the lanes
+   are active in `recv` (98% on 64 actors, index gather at ring 256), against 47-56% under
+   interleave, and it needs the fewest queue reads per message. More of the run comes after sending
+   ends than under interleave (6-27% against 3-9%), but the full-warp batches still win.
+4. **Interleave still ignores the ring** (within 6%, geometric mean 1.01-1.02).
+5. **SPSC remains far slower than MPSC-actor** at 256 actors, even under block_warp; the study's
+   choice of MPSC-actor is unaffected.
+
 ## Paper draft
 
 A subsection for the paper's evaluation. It uses the study's terms (topologies, motifs, machines)
@@ -274,7 +393,8 @@ and the numbers above. Edit to fit the paper's figure numbers and space.
 > it can and then receives in bulk. *Block-warp* is block with the decision made by the warp: all
 > lanes receive when any lane would. We ran all nine applications at three input sizes with each
 > queue topology, rings of 4 to 1,024 slots per receiver, on 1x4x4 and 1x4x16 (1,080
-> configurations, 3,924 runs, all validated).
+> configurations, 3,924 runs, all validated), and repeated the key cases on 4x4x16 (256 actors,
+> 286 runs).
 >
 > Drain is 1.46x slower than interleave (geometric mean) and never the fastest: the poll after each
 > send mostly finds the mailbox empty. Block depends on the ring. With 1,024 slots an actor seldom
@@ -289,7 +409,10 @@ and the numbers above. Edit to fit the paper's figure numbers and space.
 > interleave (faster in 428 of 540 configurations) and about 2x faster than drain or block. Its
 > gain grows with the input (0.96x small, 0.59x large) and with the ring (0.89x at 4 slots, 0.60x
 > at 1,024), since a larger ring lets more messages accumulate for a full-warp batch.
-> Interleave, by contrast, is insensitive to the ring (within 1% from 4 to 1,024 slots). Receiver
+> Interleave, by contrast, is insensitive to the ring (within 1% from 4 to 1,024 slots). The result
+> holds at 256 actors: with a 1,024-slot ring block-warp is 0.75x interleave on MPSC-actor queues
+> (faster in 24 of 27 application and input combinations, 0.62x on large inputs, up to 2.0x faster),
+> while per-lane block is 2.40x slower and up to 15.6x on the active-fetch applications. Receiver
 > groups (MPSC-warp, MPSC-CTA) already receive collectively and gain nothing: holding their receive
 > back costs 1.08x and 1.16x.
 >

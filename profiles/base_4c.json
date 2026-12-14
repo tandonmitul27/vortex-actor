@@ -11,7 +11,7 @@
   "chip": {
     "VX_CFG_NUM_CORES": 4,
     "VX_CFG_L2_ENABLE": true,
-    "VX_DBG_STALL_TIMEOUT": 10000000
+    "VX_DBG_STALL_TIMEOUT": 1000000000000000
   },
   "sources": {
     "NUM_CORES": "shape under test",
@@ -19,6 +19,6 @@
     "EXT_A_ENABLE": "atomics are needed by any cross-thread program",
     "EXT_ZACAS_ENABLE": "without it CAS is an lr/sc loop that hangs divergent warps",
     "ICALL_SPLIT_ENABLE": "SimX only: a call whose target differs across lanes runs one target at a time and rejoins at the return; the compiler emits it as one jalr (wrong results, simt_div modes 0, 9). Kernels build with -fno-optimize-sibling-calls",
-    "DBG_STALL_TIMEOUT": "10M cycles (stock 200k with L2): many warps queued on atomics to one word wait longer than 200k cycles without any hang"
+    "DBG_STALL_TIMEOUT": "1e15 cycles, i.e. off (stock 200k with L2; 10M before): many warps queued on atomics to one word wait longer than 200k cycles without any hang, and at 10M the check falsely stops BFS at its barriers (reported by the ISPASS study's authors)"
   }
 }
