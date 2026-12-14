@@ -65,6 +65,11 @@ python3 ~/ispass/ispass/recvpol/collect.py
 3,924 runs, every one passing its host check (`PASSED`). They are listed one per line in
 `runs.txt` and `runs.csv` of the results folder.
 
+A copy of the results is kept in [`results/`](results/) next to this file: `runs.txt` and
+`runs.csv` (every run), `compare.csv` (the four policies side by side, one row per configuration),
+`counters.csv` (the counter runs) and the job lists. The full simulator log of each run and the
+raw counters are only in the results folder.
+
 | Set | Job list | Machines | Apps | Designs | Policies | Rings (`-q`) | Inputs | Runs |
 |---|---|---|---|---|---|---|---|---|
 | Main | `jobs_full.txt` | 1x4x4, 1x4x16 | all 9 | o0, o1, o2, o3 | interleave, drain, block | 4, 8, 32, 256, 1024 | small, mid, large | 3,240 |
@@ -253,7 +258,7 @@ policies; histogram with SPSC queues and a 1,024-slot ring; index gather at the 
   sender's queue on every pass: 73 queue reads per delivered message and 91% of warp-cycles in
   `recv`; block and block_warp send first and cut that to 11, which is their 5.4x speedup there.
 
-Per-run numbers: `counters/counters.csv` in the results folder.
+Per-run numbers: `counters/counters.csv` in the results folder (copy: [`results/counters.csv`](results/counters.csv)).
 
 ## Paper draft
 
