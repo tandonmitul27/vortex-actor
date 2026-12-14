@@ -381,8 +381,10 @@ permutation has two. Per-run numbers: [`results_b4c64/counters.csv`](results_b4c
 
 ## Paper draft
 
-A subsection for the paper's evaluation. It uses the study's terms (topologies, motifs, machines)
-and the numbers above. Edit to fit the paper's figure numbers and space.
+A subsection for the paper's evaluation, led by the 4x4x16 (256 actors) results, the machine of the
+study's main results; the 1x4x4 and 1x4x16 runs support it. It uses the study's terms (topologies,
+motifs, machines) and the numbers of [Results](#results-2026-12-14), [4x4x16](#4x4x16-256-actors)
+and the two counter sections. Edit to fit the paper's figure numbers and space.
 
 > **Receive policy.** Every configuration so far receives in the same way: on each pass of its
 > loop an actor publishes at most one message per mailbox and then processes up to R = 8 incoming
@@ -391,36 +393,44 @@ and the numbers above. Edit to fit the paper's figure numbers and space.
 > *Block* receives only when the actor cannot send, because the destination queue is full or its
 > handlers' replies are waiting, or when it has nothing left to send, so an actor sends as much as
 > it can and then receives in bulk. *Block-warp* is block with the decision made by the warp: all
-> lanes receive when any lane would. We ran all nine applications at three input sizes with each
-> queue topology, rings of 4 to 1,024 slots per receiver, on 1x4x4 and 1x4x16 (1,080
-> configurations, 3,924 runs, all validated), and repeated the key cases on 4x4x16 (256 actors,
-> 286 runs).
+> lanes receive when any lane would. On 4x4x16 (256 actors) we ran all nine applications at three
+> input sizes with MPSC-actor queues and rings of 32 to 1,024 slots per receiver (286 runs). On
+> 1x4x4 and 1x4x16 we ran every policy with all four queue topologies and rings of 4 to 1,024 slots
+> (1,080 configurations, 3,924 runs). Every run passed its host check.
 >
-> Drain is 1.46x slower than interleave (geometric mean) and never the fastest: the poll after each
-> send mostly finds the mailbox empty. Block depends on the ring. With 1,024 slots an actor seldom
-> blocks and block is 0.88x interleave on SPSC and MPSC-actor queues (0.19x for histogram under
-> SPSC). With small rings, and in the active-fetch applications, it is up to 7.8x slower. Per-PC
-> counters show why. Lanes decide on their own, so the warp splits: only 27% of the lanes are
-> active in the receive step (58% under interleave). Owners that can still send leave requests
-> unserved, so the median reply waits 610k cycles in the queue, against 6k. Block-warp removes
-> both. With the warp deciding together, 98% of the lanes are active in the receive, a delivered
-> message costs 3.0 queue reads instead of 4.0, and the share of time spent receiving drops from 34%
-> to 29% (index gather, large input, 64 actors). On SPSC and MPSC-actor queues it is 0.74x
-> interleave (faster in 428 of 540 configurations) and about 2x faster than drain or block. Its
-> gain grows with the input (0.96x small, 0.59x large) and with the ring (0.89x at 4 slots, 0.60x
-> at 1,024), since a larger ring lets more messages accumulate for a full-warp batch.
-> Interleave, by contrast, is insensitive to the ring (within 1% from 4 to 1,024 slots). The result
-> holds at 256 actors: with a 1,024-slot ring block-warp is 0.75x interleave on MPSC-actor queues
-> (faster in 24 of 27 application and input combinations, 0.62x on large inputs, up to 2.0x faster),
-> while per-lane block is 2.40x slower and up to 15.6x on the active-fetch applications. Receiver
-> groups (MPSC-warp, MPSC-CTA) already receive collectively and gain nothing: holding their receive
-> back costs 1.08x and 1.16x.
+> With a 1,024-slot ring, block-warp takes 0.75x the cycles of interleave on 256 actors (geometric
+> mean), and is faster in 24 of the 27 application and input combinations. The gain grows with the
+> input (0.93x small, 0.72x mid, 0.62x large) and is largest on large inputs of index gather
+> (0.49x), random permutation (0.50x), permute matrix (0.51x), PageRank pull (0.58x) and histogram
+> (0.60x). Topological sort and BFS gain only at the large size (0.78x and 0.86x); on small and mid
+> inputs they are up to 13% slower. Even at the default 32-slot ring block-warp is 0.84x. Per-lane block is the
+> opposite: 2.40x slower at 32 slots, rising with the input (1.30x small, 3.84x large), and up to
+> 15.6x on the active-fetch applications (index gather, PageRank pull, permute matrix). Interleave
+> itself is insensitive to the ring (within 2% from 32 to 1,024 slots), so the gain comes from the
+> policy, not from the larger queue.
 >
-> Two lessons follow. First, on a SIMT machine a receive policy must be decided per warp: the same
-> send-first schedule is 1.55x slower than interleave when each lane decides and 0.74x when the warp
-> does. Second, the receive schedule is a design dimension in its own right. With
-> block-warp, MPSC-actor queues and a 256- or 1,024-slot ring, 47 of the 54 application, input and
-> machine combinations run faster than in the study's setting (MPSC-actor, interleave, 32 slots),
-> by 1.29x on average and up to 1.95x, and it is the fastest of all the designs, rings and policies
-> for 40 of them. MPSC-actor queues stay faster than SPSC under every policy (6.7x to 12.9x fewer
-> cycles).
+> Per-PC counters show why (index gather, large input, 256-slot ring). Under per-lane block, lanes
+> that can still send skip the receive while blocked lanes take it, so the warp splits: only 38% of
+> the lanes are active in the receive step, against 56% under interleave. Owners that can still send
+> leave requests unserved: the median reply waits 1.1M cycles in the queue, against 7k, and 38% of
+> the run comes after all sending is over. With a 32-slot ring it is worse: 75% of the run comes
+> after sending, and each delivered message costs 22.7 queue reads instead of 4.0. Block-warp keeps
+> the warp together: 81% of the lanes are active in the receive, and a delivered message costs 3.2
+> queue reads. Its messages wait longer than under interleave (median reply wait 244k cycles), but
+> they are processed in full-warp batches, and the run takes 34.5M cycles against interleave's
+> 51.0M and block's 177.8M.
+>
+> The smaller machines show the same pattern across all four topologies. Block-warp is 0.74x
+> interleave on SPSC and MPSC-actor queues (faster in 428 of 540 configurations, 98% active lanes
+> in the receive on 64 actors). Drain is 1.46x slower and never the fastest, since the poll after
+> each send mostly finds the mailbox empty. Receiver groups (MPSC-warp, MPSC-CTA) already receive
+> collectively and gain nothing from holding the receive back (1.08x and 1.16x).
+>
+> Two lessons follow. First, on a SIMT machine a receive policy must be decided per warp: on 256
+> actors the same send-first schedule is 2.40x slower than interleave when each lane decides and
+> 0.84x when the warp does (32-slot ring). Second, the receive schedule is a design dimension in its
+> own right. Block-warp with MPSC-actor queues and a 256- or 1,024-slot ring is faster than the
+> study's setting (MPSC-actor, interleave, 32 slots) in 24 of the 27 combinations on 256 actors, by
+> 1.35x on average and up to 2.02x, and is the fastest configuration we tried for 21 of them. It
+> does not change the choice of topology: under block-warp, SPSC still takes 42x the cycles of
+> MPSC-actor on 256 actors.
