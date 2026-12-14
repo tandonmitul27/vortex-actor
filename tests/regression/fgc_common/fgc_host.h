@@ -71,7 +71,7 @@ inline std::string rt_describe(const RtConfig& cfg) {
               + " actors_per_lane=" + std::to_string(1u << FGC_LG_APL) : std::string())
          + (FGC_ROLE != FGC_ROLE_NONE
             ? std::string(" role_split=") + (FGC_ROLE == FGC_ROLE_THREAD ? "thread" : FGC_ROLE == FGC_ROLE_WARP ? "warp" : "core")
-            : std::string());
+            : std::string()) FGC_RECV_DESC;
 }
 
 // Device buffers, zeroed before the launch, and their address tags.

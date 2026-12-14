@@ -99,6 +99,7 @@ configuration):
 | `FGC_SENDER` | 0 thread: each lane claims its own slot (default); 1 warp: lanes sending to one queue share a claim; 2 CTA: the CTA's lanes share one claim per queue |
 | `FGC_TERM` | 0 T0: a done marker to every actor; 1 T1: global counters (default); 2 T2: counters summed per CTA first |
 | `FGC_STAGE` | messages a receiver group takes off its queue per batch (default 256) |
+| `FGC_RECV_POLICY` | when an actor receives, relative to its own sends: 0 interleave, up to R per pass (default); 1 drain, until the mailbox is empty; 2 block, only when it cannot send or has nothing left to send; 3 block_warp, as 2 but the whole warp receives when any lane would. Pass it with `FGC_DEFS` (see `ispass/recvpol/README.md`) |
 
 Under SPSC the producer is the sender unit (thread, warp or CTA). SPSC and T0
 grow as N^2 and fit only small machines.

@@ -78,6 +78,44 @@
 #define FGC_OUT 8
 #endif
 
+// Receive policy: when an actor processes its mail, relative to its own sends.
+// Each pass of the actor loop publishes the main body's waiting message (one
+// per mailbox) and lets the main body stage its next one; the policy decides
+// whether the pass then receives, and how much.
+//   FGC_RECV_INTERLEAVE (0, default): every pass receives up to R messages per
+//     mailbox (-r), so sending and receiving alternate in small steps.
+//   FGC_RECV_DRAIN (1): every pass receives until the mailbox is empty.
+//   FGC_RECV_BLOCK (2): a pass receives only when the actor cannot send: its
+//     main-body message could not be published (the receiver's queue is full,
+//     or replies wait in a handler's out-FIFO), or the main body has nothing
+//     more to send. With room for all its messages, an actor sends everything
+//     first and then receives. Each lane decides for its own actor, except that
+//     a receiver group (MPSC-warp, MPSC-CTA), whose receive is collective,
+//     receives when any of its members would.
+//   FGC_RECV_BLOCK_WARP (3): as FGC_RECV_BLOCK, but the lanes of a warp always
+//     decide together: the whole warp receives when any lane would. An owner
+//     that can still send then keeps serving requests while a lane of its warp
+//     is blocked. On MPSC-warp and MPSC-CTA it builds the same kernel as 2.
+// Built for the plain actor loop: one lane per actor, no role split.
+#define FGC_RECV_INTERLEAVE 0
+#define FGC_RECV_DRAIN      1
+#define FGC_RECV_BLOCK      2
+#define FGC_RECV_BLOCK_WARP 3
+#ifndef FGC_RECV_POLICY
+#define FGC_RECV_POLICY FGC_RECV_INTERLEAVE
+#endif
+// The host's description of the policy (fgc::rt_describe); empty for the
+// default, so the default host program stays the sweep's, byte for byte.
+#if FGC_RECV_POLICY == FGC_RECV_DRAIN
+#define FGC_RECV_DESC + std::string(" recv_policy=drain")
+#elif FGC_RECV_POLICY == FGC_RECV_BLOCK
+#define FGC_RECV_DESC + std::string(" recv_policy=block")
+#elif FGC_RECV_POLICY == FGC_RECV_BLOCK_WARP
+#define FGC_RECV_DESC + std::string(" recv_policy=block_warp")
+#else
+#define FGC_RECV_DESC
+#endif
+
 // One mailbox: num_queues rings of 1 << lgcap slots.
 typedef struct {
   uint64_t slots;      // slot[num_queues << lgcap], zeroed by the host

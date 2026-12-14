@@ -150,6 +150,11 @@ class Actor : private TargetOf<FGC_LG_LANES != 0 && sizeof(T) != 0>,
                 "the role split is built for one actor granularity, MPSC-actor, thread senders and T1 only");
   // the CTA works together each pass
   static constexpr bool kCta = kSender == FGC_SENDER_CTA || kTopo == FGC_TOPO_MPSC_CTA;
+  static constexpr uint32_t kRecv = FGC_RECV_POLICY;
+  static_assert(kRecv == FGC_RECV_INTERLEAVE || kRecv == FGC_RECV_DRAIN || kRecv == FGC_RECV_BLOCK
+                || kRecv == FGC_RECV_BLOCK_WARP, "FGC_RECV_POLICY is 0, 1, 2 or 3");
+  static_assert(kRecv == FGC_RECV_INTERLEAVE || (!kShared && FGC_LG_APL == 0 && !kRole),
+                "a receive policy other than 0 is built for one lane per actor, without a role split");
   static constexpr uint32_t kOut = FGC_OUT;
   static_assert((kOut & (kOut - 1)) == 0, "FGC_OUT is a power of two");
 
@@ -302,8 +307,11 @@ public:
       }
       bool progress = false;
       bool pending = false;
+      bool pub_main = false;  // the main body's message went out this pass (FGC_RECV_BLOCK)
       for (uint32_t mb = 0; mb < NMB; ++mb) {
+        const bool had = pend_[mb];
         progress = this->flush<App>(mb) || progress;
+        pub_main = pub_main || (had && !pend_[mb]);
         pending = pending || pend_[mb] || this->fifo_busy<App>(mb);
       }
       // @step loop
@@ -323,8 +331,12 @@ public:
           app.main_step(*this);
         }
         // @step loop
-        for (uint32_t mb = 0; mb < NMB; ++mb) {
-          progress = this->receive(app, mb, all_ended) || progress;
+        if constexpr (kRecv == FGC_RECV_INTERLEAVE) {
+          for (uint32_t mb = 0; mb < NMB; ++mb) {
+            progress = this->receive(app, mb, all_ended) || progress;
+          }
+        } else {
+          progress = this->receive_policy(app, all_ended, pending, pub_main) || progress;
         }
       }
       if (all_ended) {
@@ -750,6 +762,57 @@ private:
       return this->spsc_receive(app, mb);
     }
     return this->owner_receive(app, mb);
+  }
+
+  // The receive of a pass under a policy other than FGC_RECV_INTERLEAVE (see
+  // fgc_actor_args.h): whether this pass receives, and for how long.
+  // FGC_RECV_BLOCK(_WARP) skips the receive on a pass whose main-body message
+  // went out; a blocked actor (pending) or one with nothing left to send
+  // receives, so a full queue is always drained by its owner. FGC_RECV_DRAIN
+  // receives until the mailbox gives nothing. A receiver group's receive is
+  // collective, so its members decide together.
+  template <typename App>
+  bool receive_policy(App& app, bool all_ended, bool pending, bool pub_main) {
+    // @step recv
+    if constexpr (kRecv == FGC_RECV_BLOCK || kRecv == FGC_RECV_BLOCK_WARP) {
+      bool want = pending || !pub_main;
+      if constexpr (kGroup) {
+        want = this->group_any(want);
+      } else if constexpr (kRecv == FGC_RECV_BLOCK_WARP) {
+        want = vx_vote_any(want) != 0;   // the warp receives when any lane would
+      }
+      if (!want) {
+        return false;
+      }
+    }
+    bool progress = false;
+    for (uint32_t mb = 0; mb < NMB; ++mb) {
+      if constexpr (kRecv == FGC_RECV_DRAIN) {
+        for (;;) {
+          bool got = this->receive(app, mb, all_ended);
+          if constexpr (kGroup) {
+            got = this->group_any(got);
+          }
+          if (!got) {
+            break;
+          }
+          progress = true;
+        }
+      } else {
+        progress = this->receive(app, mb, all_ended) || progress;
+      }
+    }
+    return progress;
+  }
+
+  // True when w holds on any member of my receiver group (MPSC-warp: the
+  // warp; MPSC-CTA: the CTA). Called where the group is converged.
+  bool group_any(bool w) {
+    bool any = vx_vote_any(w) != 0;
+    if constexpr (kTopo == FGC_TOPO_MPSC_CTA) {
+      any = this->cta_any(any);
+    }
+    return any;
   }
 
   // Takes up to R messages off the ring at head, while not held back.
